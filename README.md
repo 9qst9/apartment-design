@@ -1,4 +1,16 @@
-# After rain — living-room office study
+# After rain — wardrobe office
+
+![The open and screened wardrobe office beside the bed](renders/wardrobe-office/overview.jpg)
+
+**[Open the wardrobe-office gallery](renders/wardrobe-office/gallery.html)** · [Working plan](renders/wardrobe-office/render_topdown.png) · [Chair parked](renders/wardrobe-office/render_topdown_off_duty.png) · [Whole-apartment cutaway](renders/wardrobe-office/render_isometric.png).
+
+The 230 × 60 cm bedroom built-in has a 124 cm clear workstation niche at its blind end and a 100 cm clothes bay by the door. The 120 × 80 cm desk projects 24 cm past the wardrobe. A woven roller screen hides the monitor, not the desktop or chair. The two remaining 49 cm clothes compartments provide long and double short hanging, with seasonal storage above both the desk and wardrobe. This replaces the original drawer bank. There is no desk in the living room and all four dining chairs are back.
+
+The 160 × 200 cm bed keeps its head against the living-room partition. In the model the platform is 84.5 cm from the wardrobe and 60.5 cm from the radiator. The turn around the foot is roughly 49 cm wide at the chair in its pictured working position, or 60.5 cm at the desk corner once the chair is tucked in. These are geometry measurements, not guaranteed clearance around a person.
+
+Add `--wardrobe-office` to `--pov`, `--top` or the default isometric command below. Add `--off-duty` to park the chair and lower the blind; for example, `--wardrobe-office --pov --off-duty --only=01_` gives the matched closed elevation. Outputs stay in `renders/wardrobe-office/`; the daytime working views save `wardrobe-office.blend`. Neither previous option is overwritten.
+
+## Previous option: living-room office
 
 ![Living-room office between the corner sofa and the fridge](renders/living-office/01_living_office.jpg)
 

@@ -6,6 +6,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --views    (eye-level interiors, including a face-on bedroom joinery view)
       blender -b -P apartment.py -- --pov      (standing views throughout, --eye-height=1.75 above each finished floor)
       add --living-office to --pov, --top or the isometric for the two-seat dining / living-room desk option
+      add --wardrobe-office instead for a desk in the bedroom built-in; --off-duty parks the chair and lowers the screen
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
@@ -21,9 +22,16 @@ PREVIEW = "--preview" in sys.argv
 TOP = "--top" in sys.argv
 WALK = "--walk" in sys.argv
 LIVING_OFFICE = "--living-office" in sys.argv
-if LIVING_OFFICE and WALK:
-    raise ValueError("The living-room office study uses still cameras, not the bedroom-office walkthrough")
-POV = "--pov" in sys.argv or (LIVING_OFFICE and "--views" in sys.argv)
+WARDROBE_OFFICE = "--wardrobe-office" in sys.argv
+OFF_DUTY = "--off-duty" in sys.argv
+OFFICE_STUDY = LIVING_OFFICE or WARDROBE_OFFICE
+if LIVING_OFFICE and WARDROBE_OFFICE:
+    raise ValueError("Choose one office layout")
+if OFF_DUTY and not WARDROBE_OFFICE:
+    raise ValueError("--off-duty is the closing detail of the wardrobe office")
+if OFFICE_STUDY and WALK:
+    raise ValueError("The alternative office layouts use still cameras, not the window-desk walkthrough")
+POV = "--pov" in sys.argv or (OFFICE_STUDY and "--views" in sys.argv)
 if POV and (TOP or WALK):
     raise ValueError("Use --pov on its own or with --night, not with --top or --walk")
 VIEWS = "--views" in sys.argv or WALK or POV  # full-height walls + ceiling
@@ -32,7 +40,7 @@ OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" i
 BED = int(OPT.get("bed", 160))
 if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
-SUF = (f"_bed{BED}" if BED != 160 else "") + ("_night" if NIGHT else "")
+SUF = (f"_bed{BED}" if BED != 160 else "") + ("_off_duty" if OFF_DUTY else "") + ("_night" if NIGHT else "")
 if POV:
     eye_height = float(OPT.get("eye-height", 1.75))
     if not 0.65 <= eye_height <= 2.20:
@@ -40,7 +48,8 @@ if POV:
     if eye_height != 1.75:
         SUF += f"_eye{eye_height:g}m"
 OUT = os.path.dirname(os.path.abspath(__file__))
-REN = os.path.join(OUT, "renders", "living-office" if LIVING_OFFICE else "standing-pov" if POV else "bed-opposite-wall")
+layout_dir = "wardrobe-office" if WARDROBE_OFFICE else "living-office" if LIVING_OFFICE else "standing-pov" if POV else "bed-opposite-wall"
+REN = os.path.join(OUT, "renders", layout_dir)
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
 C = H if VIEWS else 0.9  # cutaway height; eye-level views keep walls whole
@@ -543,6 +552,11 @@ if POV:  # assumed 2.10 m door heads give the first-person views a familiar scal
 
 window(0.83, 2.57, 0.37, 2.48, 0.06)   # sill/head heights read off the bedroom photo
 window(4.03, 6.82, 0.0, 2.55, 0.08, open_slider=POV)    # slider head read off the living-room photo
+if WARDROBE_OFFICE and VIEWS:  # adjustable solar shade: the west window is now behind the operator
+    B(0.84, 2.56, 7.804, 7.868, 2.408, 2.475, plaster, 0.008)
+    hem = 0.40 if NIGHT else 1.24
+    B(0.852, 2.548, 7.830, 7.832, hem, 2.42, sheer)
+    B(0.85, 2.55, 7.825, 7.837, hem-0.017, hem, linen, 0.003)
 radiator(2.66, 7)               # bedroom: pier between the partition and the window (developer plan)
 radiator(7.14, 7, north=True)   # living: concrete north wall, in the window corner (developer plan)
 
@@ -943,64 +957,111 @@ B(0.8, 1.4, 2.05, 2.5, 0.006, 0.02, linen_w, 0.01)
 plant(1.45, 3.6, 0.6, 0.12, 0.35, pot_r=0.09, n=5)
 
 # ---------- bedroom ----------
-# Bed head on the living-room partition; the office moves as one group in the living-room study.
-# The 60 cm wardrobe stays in its niche. The paper-faced sliding doors need no swing clearance.
-for x0, x1, y1 in ((0, 0.02, 4.6), (0.78, 0.8, 4.53), (1.52, 1.54, 4.53), (2.28, 2.3, 4.6)):
+# Preserve the door-end hanging bay. Only the wardrobe-office study gives the blind end to the desk.
+sides = ((0, 0.02, 4.6), (1.26, 1.28, 4.6), (2.28, 2.3, 4.6)) if WARDROBE_OFFICE else (
+    (0, 0.02, 4.6), (0.78, 0.8, 4.53), (1.52, 1.54, 4.53), (2.28, 2.3, 4.6))
+for x0, x1, y1 in sides:
     Bc(x0, x1, 4.0, y1, 0, H, oak)                               # sides + dividers
 Bc(0, 2.3, 4.0, 4.02, 0, H, oak)                                 # back
 Bc(0, 2.3, 4.02, 4.6, H - 0.06, H, oak)                         # top fascia
-wardrobe_plinth = B(0.02, 2.28, 4.02, 4.6, 0, 0.06, oak)
-for i in range(4):                                              # drawers open into the free space beyond the bed's foot
-    drawer = B(0.05, 0.72, 4.04, 4.51, 0.08 + i * 0.2, 0.265 + i * 0.2, oak, 0.003)
+wardrobe_plinth = B(1.28 if WARDROBE_OFFICE else 0.02, 2.28, 4.02, 4.6, 0, 0.06, oak)
 g = random.Random(3)
 cols = (linen_w, linen, dark, sage, denim, clay, fabric)
-for z in (1.15, 1.55, 1.95, 2.3):                                # shelves + folded stacks
-    Bc(0.02, 0.78, 4.02, 4.5, z, z + 0.02, oak)
-    for j in range(2):
-        Bc(0.05 + j * 0.34, 0.35 + j * 0.34, 4.12, 4.45, z + 0.02, z + g.uniform(0.1, 0.24), g.choice(cols), 0.02)
-for x0, x1 in ((0.81, 1.51), (1.56, 2.26)):                    # rails, hanging clothes, shoes
+if WARDROBE_OFFICE:
+    Bc(0.02, 2.28, 4.02, 4.599, 2.10, 2.126, oak)
+    for x in (0.64, 1.775):
+        Bc(x-0.009, x+0.009, 4.02, 4.569, 2.126, H-0.06, oak)
+    for x0, x1 in ((0.02, 0.64), (0.64, 1.27), (1.27, 1.775), (1.775, 2.28)):
+        Bc(x0+0.002, x1-0.002, 4.578, 4.598, 2.130, H-0.064, oak, 0.002)
+    # Independent screen: behind the nose of the existing desktop, in front of the electronics.
+    Bc(0.024, 1.256, 4.500, 4.578, 2.029, 2.10, oak, 0.004)
+    blind_hem = 0.777 if OFF_DUTY else 2.012
+    shade_mat = flutes(M("Closet screen | woven flax", (0.64, 0.58, 0.45), 0.96,
+                       noise=((0.82, 0.78, 0.66), (40, 4, 45), 0)), "Z", 0.006, 0.0006)
+    Bc(0.034, 1.246, 4.540, 4.543, blind_hem+0.012, 2.035, shade_mat)
+    Bc(0.03, 1.250, 4.534, 4.551, blind_hem, blind_hem+0.014, smoked, 0.003)
+    if not OFF_DUTY:
+        Bc(0.085, 1.195, 4.455, 4.469, 2.097, 2.100, glow)
+        if VIEWS:
+            wash = bpy.data.lights.new("Desk niche | recessed strip", "AREA")
+            wash.shape, wash.size, wash.size_y = "RECTANGLE", 1.11, 0.014
+            wash.energy, wash.use_temperature, wash.temperature = 7, True, 3200
+            fixture = bpy.data.objects.new(wash.name, wash)
+            scene.collection.objects.link(fixture)
+            fixture.location, fixture.rotation_euler.x = (0.64, 4.462, 2.093), -0.22
+    Bc(1.77, 1.79, 4.02, 4.53, 0.06, 2.10, oak)
+    Bc(1.79, 2.28, 4.022, 4.515, 0.26, 0.28, oak)
+    rails = ((1.28, 1.77), (1.79, 2.28))
+    Bc(1.28, 1.77, 4.29, 4.31, 1.00, 1.02, alu)
+    for j in range(5):                                          # folded trousers on the lower short-hang rail
+        x = 1.31 + j*0.082
+        Bc(x, x+0.042, 4.11, 4.46, 0.38+j%2*0.04, 1.025, cols[j], 0.008)
+    leaves = ((1.28, 1.796, 4.57), (1.764, 2.28, 4.545))
+    door_head = 2.092
+else:
+    for i in range(4):
+        drawer = B(0.05, 0.72, 4.04, 4.51, 0.08 + i * 0.2, 0.265 + i * 0.2, oak, 0.003)
+    for z in (1.15, 1.55, 1.95, 2.3):
+        Bc(0.02, 0.78, 4.02, 4.5, z, z + 0.02, oak)
+        for j in range(2):
+            Bc(0.05 + j * 0.34, 0.35 + j * 0.34, 4.12, 4.45, z + 0.02, z + g.uniform(0.1, 0.24), g.choice(cols), 0.02)
+    rails = ((0.81, 1.51), (1.56, 2.26))
+    leaves = tuple((x, x+0.77, y) for x, y in ((0.02, 4.57), (0.765, 4.545), (1.51, 4.57)))
+    door_head = H-0.07
+for x0, x1 in rails:
     Bc(x0, x1, 4.29, 4.31, 1.99, 2.01, alu)
     x = x0 + 0.02
     while x < x1 - 0.1:
         w = g.uniform(0.04, 0.08)
-        Bc(x, x + w, 4.08, 4.5, g.uniform(1.0, 1.45), 1.97, g.choice(cols), 0.01)
+        hem_z = g.uniform(1.10 if WARDROBE_OFFICE else 1.0, 1.45)
+        if WARDROBE_OFFICE and x0 == 1.79:
+            hem_z -= 0.42
+        Bc(x, x + w, 4.08, 4.5, hem_z, 1.97, g.choice(cols), 0.01)
         x += w + 0.012
-    for k in range(2):
+    for k in range(int((x1-x0)/0.31)):
         m, sx = g.choice((dark, linen_w, clay)), x0 + 0.06 + k * 0.33
         for dx in (0, 0.1):
             B(sx + dx, sx + dx + 0.09, 4.16, 4.46, 0.06, 0.15, m, 0.02)
-for x0, yd in ((0.02, 4.57), (0.765, 4.545), (1.51, 4.57)):      # doors on two tracks
-    x1 = x0 + 0.77
-    for a in ((x0, x0 + 0.02, 0.07, H - 0.07), (x1 - 0.02, x1, 0.07, H - 0.07),
-              (x0, x1, 0.07, 0.09), (x0, x1, H - 0.09, H - 0.07)):
+for x0, x1, yd in leaves:                                        # doors on two tracks
+    mid = (x0+x1)/2
+    for a in ((x0, x0 + 0.02, 0.07, door_head), (x1 - 0.02, x1, 0.07, door_head),
+              (x0, x1, 0.07, 0.09), (x0, x1, door_head-0.02, door_head)):
         Bc(a[0], a[1], yd, yd + 0.02, a[2], a[3], oak)
-    Bc(x0 + 0.02, x1 - 0.02, yd + 0.003, yd + 0.008, 0.09, H - 0.09, washi)
-    Bc(x0 + 0.38, x0 + 0.39, yd + 0.008, yd + 0.014, 0.09, H - 0.09, oak)
-    for z in (0.63, 1.17, 1.71, 2.25):
+    Bc(x0 + 0.02, x1 - 0.02, yd + 0.003, yd + 0.008, 0.09, door_head-0.02, washi)
+    Bc(mid-0.005, mid+0.005, yd + 0.008, yd + 0.014, 0.09, door_head-0.02, oak)
+    for z in ((0.63, 1.17, 1.71) if WARDROBE_OFFICE else (0.63, 1.17, 1.71, 2.25)):
         Bc(x0 + 0.02, x1 - 0.02, yd + 0.014, yd + 0.021, z, z + 0.013, oak)
 
 pitch = 0.195
 panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51, 0.33), (2, 45, 1.4), 0))
 nodes = panel_oak.node_tree.nodes
 panel_oak.node_tree.links.new(nodes.new("ShaderNodeNewGeometry").outputs["Position"], nodes["Mapping"].inputs["Vector"])
+niche_oak = panel_oak
+if WARDROBE_OFFICE:
+    niche_oak = panel_oak.copy()
+    niche_oak.name = "Niche | vertical oak on return wall"
+    niche_oak.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (45, 2, 1.4)
 
 
-def panel_bay(start, count, build=Bc):
+def panel_bay(start, count, build=Bc, wood=panel_oak):
     build(0, 0.008, start + 0.014, start + count*pitch - 0.014, 0, H, smoked)
     for i in range(count):
         y = start + i*pitch
         reeded = i % 6 == 0
-        build(0.008, 0.011 if reeded else 0.016, y + 0.003, y + pitch - 0.003, 0, H, panel_oak, 0.001)
+        build(0.008, 0.011 if reeded else 0.016, y + 0.003, y + pitch - 0.003, 0, H, wood, 0.001)
         if reeded:
             for j in range(5):
                 rib = y + 0.015 + j * 0.036
-                build(0.011, 0.016, rib, rib + 0.018, 0, H, panel_oak, 0.001)
+                build(0.011, 0.016, rib, rib + 0.018, 0, H, wood, 0.001)
 
 
 half = BED/200 + 0.02                                           # platform extends 2 cm past the mattress
 yc = (4.60 + 7.69)/2 if LIVING_OFFICE else 5.14 + half         # centre between wardrobe and radiator once the desk moves
+if WARDROBE_OFFICE:
+    yc = (4.84 + 7.69)/2                                        # balance the desk nose, not the shallower wardrobe, against the radiator
 group(3.30, yc, math.pi)                                        # local +X runs from the partition towards the old head wall
-PARENT.name = "Platform and headwall | living-room partition"
+head_anchor = PARENT
+head_anchor.name = "Platform and headwall | living-room partition"
 head_count = math.ceil(2*half / pitch)
 head_start = -head_count*pitch/2
 panel_bay(head_start, head_count)
@@ -1039,9 +1100,13 @@ if NIGHT:
 ungroup()
 
 desk_wall, desk_dir, desk_y0 = (7.44, -1, 4.72) if LIVING_OFFICE else (0, 1, 6.60)
-group(desk_wall, desk_y0, math.pi if LIVING_OFFICE else 0)
-PARENT.name = "Office | between fridge and sofa" if LIVING_OFFICE else "Office | window end"
-panel_bay(0.015, 6, B if LIVING_OFFICE else Bc)                  # north wall is full height even in the cutaway
+if WARDROBE_OFFICE:
+    group(1.24, 4.02, math.pi/2)                                # 2 cm each side of the MITTZON; back and cable strip stay real
+else:
+    group(desk_wall, desk_y0, math.pi if LIVING_OFFICE else 0)
+desk_anchor = PARENT
+desk_anchor.name = "Office | wardrobe niche" if WARDROBE_OFFICE else "Office | between fridge and sofa" if LIVING_OFFICE else "Office | window end"
+panel_bay(0.015, 6, B if LIVING_OFFICE else Bc, niche_oak)       # north wall is full height even in the cutaway
 desk = B(0.12, 0.82, 0, 1.20, 0.725, 0.75, walnut, 0.003)
 desk.name = "MITTZON | worktop"
 B(0.02, 0.12, 0, 1.20, 0.725, 0.75, white, 0.003)               # white cable/accessory strip
@@ -1054,6 +1119,10 @@ for ly in (0.07, 1.13):                                        # height-adjustab
     B(0.08, 0.76, ly - 0.022, ly + 0.022, 0.69, 0.725, white, 0.004)
 B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)                 # underframe beam
 B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)             # cable basket
+B(0.13, 0.26, 1.04, 1.17, 0.75, 0.80, alu, 0.01)               # Mac mini
+offset = 0.14 if WARDROBE_OFFICE else 0                          # keep the working position towards the wall, away from the bed corner
+if WARDROBE_OFFICE:
+    group(0, offset)
 B(0.46, 0.76, 0.20, 1.00, 0.75, 0.753, felt)                   # desk mat
 B(0.58, 0.72, 0.43, 0.77, 0.753, 0.765, white, 0.003)          # keyboard, centred on the screen
 if POV:
@@ -1066,18 +1135,22 @@ if POV:
             B(x, x+0.017, y, y+width*0.021-0.003, 0.766, 0.768, white, 0.002)
             y += width*0.021
 B(0.56, 0.70, 0.82, 0.96, 0.753, 0.758, white, 0.002)          # trackpad
-B(0.13, 0.26, 1.04, 1.17, 0.75, 0.80, alu, 0.01)               # Mac mini
 ultrawide(0.30, 0.60, math.pi)
 # light bar on the screen's top edge (curved-screen kind): asymmetric beam onto the desk, so no glare on the gloss
 B(0.30, 0.33, 0.35, 0.85, 1.245, 1.27, graphite, 0.008)
 B(0.27, 0.31, 0.57, 0.63, 1.20, 1.25, graphite, 0.005)         # clip + counterweight behind the panel
-if NIGHT:
+if NIGHT and not OFF_DUTY:
     light((0.335, 0.60, 1.24), "SPOT", 10, 2700, 0.01, aim=(0.65, 0.60, 0.75), cone=70)
-if VIEWS and not LIVING_OFFICE:                                  # the living-room desk already has the stem ledge
+if WARDROBE_OFFICE:
+    ungroup()
+    if OFF_DUTY:
+        screen.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0
+if VIEWS and not OFFICE_STUDY:
     B(0.016, 0.20, 0.15, 1.05, 1.70, 1.73, oak, 0.003)
     for i, mat in enumerate((books[0], books[1], books[3])):
         B(0.03, 0.18, 0.22 + i * 0.034, 0.25 + i * 0.034, 1.73, 1.91 + i * 0.012, mat)
-chair = mirra2(1.12, 0.60, math.pi)
+chair_x = (0.60 if OFF_DUTY else 1.00) if WARDROBE_OFFICE else 1.12
+chair = mirra2(chair_x, 0.60+offset, math.pi)
 chair.name = "Mirra 2"
 ungroup()
 bpy.context.view_layer.update()
@@ -1086,12 +1159,19 @@ wardrobe_face = wardrobe_plinth.location.y + wardrobe_plinth.dimensions.y/2
 foot = end_board.matrix_world.translation.x - end_board.dimensions.x/2
 bed_start = end_board.matrix_world.translation.y - end_board.dimensions.y/2
 bed_end = bed_start + end_board.dimensions.y
-assert abs(foot - 1.235) < 1e-4 and drawer.location.x + drawer.dimensions.x/2 < foot
+assert abs(foot - 1.235) < 1e-4
+if not WARDROBE_OFFICE:
+    assert drawer.location.x + drawer.dimensions.x/2 < foot
 assert pillow.matrix_world.translation.x > mattress.matrix_world.translation.x > foot
 assert (mattress.dimensions - Vector((2.0, BED/100, 0.18))).length < 1e-4
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
 chair_pts = [o.matrix_world @ Vector(v) for o in chair.children_recursive if o.type == "MESH" for v in o.bound_box]
-if LIVING_OFFICE:
+if WARDROBE_OFFICE:
+    corners = [desk.matrix_world @ Vector(v) for v in desk.bound_box]
+    nose = max(v.y for v in corners)
+    assert abs(nose - wardrobe_face - 0.24) < 1e-4 and abs((bed_start-nose) - (7.69-bed_end)) < 1e-4
+    assert min(v.x for v in corners) > 0.039 and max(v.x for v in corners) < 1.241 and max(v.x for v in chair_pts) < foot
+elif LIVING_OFFICE:
     assert abs((bed_start - wardrobe_face) - (7.69 - bed_end)) < 1e-4 and bed_start - wardrobe_face > 0.72
     d = desk.matrix_world.translation
     assert abs(d.x - desk.dimensions.x/2 - 6.62) < 1e-4 and 2.45 < d.y - 0.60 < d.y + 0.60 < SY + LS
@@ -1103,9 +1183,12 @@ else:
 # ponytail: sample both bays just below the ceiling (or cut plane); matching ribs alone don't prove full height.
 dg = bpy.context.evaluated_depsgraph_get()
 for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch, 0.016)):
-    for wall, normal, y in ((3.30, -1, yc - head_start - offset), (desk_wall, desk_dir, desk_y0 + desk_dir*(0.015 + offset))):
-        hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((wall + normal*0.04, y, C-0.01)), Vector((-normal, 0, 0)))
-        assert hit and abs(p.x - wall - normal*depth) < 1e-4 and face.active_material == (smoked if offset == pitch else panel_oak)
+    for anchor, start in ((head_anchor, head_start), (desk_anchor, 0.015)):
+        matrix = anchor.matrix_world
+        h = min(C-0.01, 1.85) if WARDROBE_OFFICE and anchor == desk_anchor else C-0.01
+        hit, p, _, _, face, _ = scene.ray_cast(dg, matrix @ Vector((0.04, start+offset, h)), matrix.to_3x3() @ Vector((-1, 0, 0)))
+        wood = niche_oak if anchor == desk_anchor else panel_oak
+        assert hit and abs((matrix.inverted() @ p).x-depth) < 1e-4 and face.active_material == (smoked if offset == pitch else wood)
 # A vertical ray beside the drain must find the basin floor, not the worktop or an uncut cabinet.
 hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((6.09, 0.30, 1.02)), Vector((0, 0, -1)))
 assert hit and abs(surface.z - 0.755) < 0.001, surface
@@ -1234,7 +1317,7 @@ prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == "METAL"
 scene.cycles.device = "GPU"
-scene.cycles.samples = 48 if PREVIEW else (160 if LIVING_OFFICE else 384)
+scene.cycles.samples = 48 if PREVIEW else (160 if OFFICE_STUDY else 384)
 scene.cycles.use_denoising = True
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
@@ -1294,6 +1377,13 @@ if VIEWS:
                 ("04_bedroom", (0.43, 7.08), (2.80, 5.94, 0.80)),
                 ("05_window_corner", (2.75, 4.56), (1.36, 6.99, 1.08)),
             )
+        elif WARDROBE_OFFICE:
+            poses = (
+                ("01_wardrobe_office", (1.04, 7.52), (1.10, 4.40, 1.35)),
+                ("02_bed_and_office", (2.80, 7.45), (1.10, 4.85, 0.88)),
+                ("03_bedroom", (0.40, 5.96), (2.79, 6.21, 0.95)),
+                ("04_living", (4.20, 7.31), (6.99, 4.07, 1.02)),
+            )
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
             z = None
@@ -1326,6 +1416,9 @@ if "only" in OPT:  # e.g. --only=bedroom renders render_bedroom + render_bedroom
 for name, pose in shots.items():
     if POV:
         scene.frame_set(pov_frames[name])
+        if WARDROBE_OFFICE:                                     # same horizontal field; include upper cupboards and chair feet
+            width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4)}.get(name, (3, 2))
+            r.resolution_y = r.resolution_x * height // width
     elif pose:
         cam.location = pose[0]
         cam.rotation_euler = (Vector(pose[1]) - Vector(pose[0])).to_track_quat("-Z", "Y").to_euler()
@@ -1340,7 +1433,7 @@ for name, pose in shots.items():
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
-    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office") and not PREVIEW and not SUF:
+    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office") and not PREVIEW and not SUF:
         r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")
