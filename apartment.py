@@ -6,8 +6,8 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --views    (eye-level interiors, including a face-on bedroom joinery view)
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on, writes *_night.png
-      add --bed=160 for a wider platform instead of the 140; --only=bedroom renders a subset
-Images go to renders/bedroom-joinery/. The final daytime joinery view also saves the full-height .blend.
+      add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
+Images go to renders/bed-at-window/. The final daytime joinery view also saves the full-height .blend.
 Coords in metres from the floor plan: X = north (plan right), Y = west (plan up,
 windows), Z = up. Far walls (west facade + north wall) are full height, the rest
 are cut at C so the furniture reads, Sims-style.
@@ -21,12 +21,12 @@ WALK = "--walk" in sys.argv
 VIEWS = "--views" in sys.argv or WALK  # full-height walls + ceiling
 NIGHT = "--night" in sys.argv
 OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" in a)
-BED = int(OPT.get("bed", 140))
+BED = int(OPT.get("bed", 160))
 if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
-SUF = (f"_bed{BED}" if BED != 140 else "") + ("_night" if NIGHT else "")
+SUF = (f"_bed{BED}" if BED != 160 else "") + ("_night" if NIGHT else "")
 OUT = os.path.dirname(os.path.abspath(__file__))
-REN = os.path.join(OUT, "renders", "bedroom-joinery")
+REN = os.path.join(OUT, "renders", "bed-at-window")
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
 C = H if VIEWS else 0.9  # cutaway height; eye-level views keep walls whole
@@ -435,7 +435,9 @@ def mirra2(x, y, rz):  # Herman Miller Mirra 2, graphite, TriFlex back; faces lo
     bm.free()
     obj(me, triflex, (0, 0, 0), smooth=True).modifiers.new("solid", "SOLIDIFY").thickness = 0.012
     me.materials.append(graphite)
+    chair = PARENT
     ungroup()
+    return chair
 
 
 def ultrawide(x, y, rz):  # ASUS ROG Swift OLED PG34WCDN: 34" 21:9, 1800R, 81.3 x 37.3 cm, tripod stand; faces local -X
@@ -776,22 +778,22 @@ B(0.8, 1.4, 2.05, 2.5, 0.006, 0.02, linen_w, 0.01)
 plant(1.45, 3.6, 0.6, 0.12, 0.35, pot_r=0.09, n=5)
 
 # ---------- bedroom ----------
-# Original orientation, no nightstands: bed head + desk side by side on the solid south wall, desk at the window.
+# Both still face the solid south wall: desk on the wardrobe side, bed's long edge beside the west window.
 # The 60 cm wardrobe stays in its niche. The paper-faced sliding doors need no swing clearance.
 for x0, x1, y1 in ((0, 0.02, 4.6), (0.78, 0.8, 4.53), (1.52, 1.54, 4.53), (2.28, 2.3, 4.6)):
     Bc(x0, x1, 4.0, y1, 0, H, oak)                               # sides + dividers
 Bc(0, 2.3, 4.0, 4.02, 0, H, oak)                                 # back
 Bc(0, 2.3, 4.02, 4.6, H - 0.06, H, oak)                         # top fascia
 wardrobe_plinth = B(0.02, 2.28, 4.02, 4.6, 0, 0.06, oak)
-for i in range(4):
-    B(0.81, 1.51, 4.04, 4.51, 0.08 + i * 0.2, 0.265 + i * 0.2, oak, 0.003)   # drawers
+for i in range(4):                                              # door-end bay, clear of the desk and the stacked sliding doors
+    drawer = B(1.58, 2.25, 4.04, 4.51, 0.08 + i * 0.2, 0.265 + i * 0.2, oak, 0.003)
 g = random.Random(3)
 cols = (linen_w, linen, dark, sage, denim, clay, fabric)
 for z in (1.15, 1.55, 1.95, 2.3):                                # shelves + folded stacks
-    Bc(0.8, 1.52, 4.02, 4.5, z, z + 0.02, oak)
+    Bc(1.54, 2.28, 4.02, 4.5, z, z + 0.02, oak)
     for j in range(2):
-        Bc(0.84 + j * 0.34, 1.14 + j * 0.34, 4.12, 4.45, z + 0.02, z + g.uniform(0.1, 0.24), g.choice(cols), 0.02)
-for x0, x1 in ((0.04, 0.76), (1.56, 2.26)):                      # rails, hanging clothes, shoes
+        Bc(1.58 + j * 0.34, 1.88 + j * 0.34, 4.12, 4.45, z + 0.02, z + g.uniform(0.1, 0.24), g.choice(cols), 0.02)
+for x0, x1 in ((0.04, 0.76), (0.81, 1.51)):                     # rails, hanging clothes, shoes
     Bc(x0, x1, 4.29, 4.31, 1.99, 2.01, alu)
     x = x0 + 0.02
     while x < x1 - 0.1:
@@ -813,8 +815,9 @@ for x0, yd in ((0.02, 4.57), (0.765, 4.545), (1.51, 4.57)):      # doors on two 
         Bc(x0 + 0.02, x1 - 0.02, yd + 0.014, yd + 0.021, z, z + 0.013, oak)
 
 # Freestanding sunoko: the deck extends 2 cm past the mattress on all four sides.
-bed_y1 = 6.58
+bed_y1 = 7.80 - 0.08                                             # leave bedding clear of the window wall; not a passage
 bed_y0 = bed_y1 - BED / 100 - 0.04
+desk_y0 = bed_y0 - 0.04 - 1.20
 yc = (bed_y0 + bed_y1) / 2
 for y in (bed_y0 + 0.10, yc - 0.025, bed_y1 - 0.15):
     B(0.12, 1.97, y, y + 0.05, 0.002, 0.114, smoked, 0.004)
@@ -834,72 +837,83 @@ for y0, y1 in ((bed_y0 + 0.09, yc - 0.028), (yc + 0.028, bed_y1 - 0.09)):
 if VIEWS:  # above the cut line in the plan and isometric
     wall_print("After rain", "after-rain.png", (0.018, yc, 1.385), 1.10)
 
-# Set out one board grid from the step. Use whole boards beyond the bed, including for the 160.
-desk_left, pitch, low_top = 6.615, 0.195, 0.86
-low_count = math.ceil((desk_left - bed_y0) / pitch)
-band_left = desk_left - low_count * pitch
+# The tall desk bay is now left of the low boards. Keep one grid across the step.
+step_y, pitch, low_top = desk_y0 + 1.20 - 0.015, 0.195, 0.86
+low_count = math.ceil((bed_y1 - step_y) / pitch)
+band_right = step_y + low_count * pitch
 panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51, 0.33), (2, 45, 1.4), 0))
 nodes = panel_oak.node_tree.nodes                                # register the grain to the wall, not each board's centre
 panel_oak.node_tree.links.new(nodes.new("ShaderNodeNewGeometry").outputs["Position"], nodes["Mapping"].inputs["Vector"])
-Bc(0, 0.008, band_left, desk_left, 0, low_top - 0.018, smoked)
-B(0.0065, 0.008, band_left, desk_left, low_top - 0.018, low_top, smoked)  # shield the LED at the open joints
-Bc(0, 0.008, desk_left, desk_left + 6*pitch, 0, H, smoked)
-for i in range(-low_count, 6):
-    y = desk_left + i * pitch
-    top = low_top if i < 0 else H
-    reeded = i % 6 == 0
+Bc(0, 0.008, step_y, band_right, 0, low_top - 0.018, smoked)
+B(0.0065, 0.008, step_y, band_right, low_top - 0.018, low_top, smoked)  # shield the LED at the open joints
+Bc(0, 0.008, step_y - 6*pitch, step_y, 0, H, smoked)
+for i in range(-6, low_count):
+    y = step_y + i * pitch
+    top = H if i < 0 else low_top
+    reeded = (i + 1) % 6 == 0
     Bc(0.008, 0.011 if reeded else 0.016, y + 0.003, y + pitch - 0.003, 0, top, panel_oak, 0.001)
     if reeded:
         for j in range(5):
             rib = y + 0.015 + j * 0.036
             Bc(0.011, 0.016, rib, rib + 0.018, 0, top, panel_oak, 0.001)
 if NIGHT:  # concealed uplight stops at the plaster edge, not behind the monitor
-    B(0.001, 0.006, band_left + 0.018, desk_left - 0.018, low_top - 0.018, low_top - 0.016, glow).visible_camera = False
+    B(0.001, 0.006, step_y + 0.018, band_right - 0.018, low_top - 0.018, low_top - 0.016, glow).visible_camera = False
 for y in (bed_y0 + 0.09, bed_y1 - 0.09):
     B(0.016, 0.085, y - 0.014, y + 0.014, 0.670, 0.690, smoked)
     lantern(0.110, y, 0.680, 0.055, sz=1.3, watts=4, k=2350)
-desk = B(0.12, 0.82, 6.60, 7.80, 0.725, 0.75, walnut, 0.003)
-B(0.02, 0.12, 6.60, 7.80, 0.725, 0.75, white, 0.003)           # white cable/accessory strip
-B(0.047, 0.097, 7.00, 7.25, 0.75, 0.752, dark)                 # cable lid
-B(0.04, 0.10, 7.36, 7.60, 0.744, 0.751, felt)                  # pen tray
-for ly in (6.67, 7.73):                                        # height-adjustable T-legs
+group(0, desk_y0)
+PARENT.name = "Office | wardrobe end"
+desk = B(0.12, 0.82, 0, 1.20, 0.725, 0.75, walnut, 0.003)
+desk.name = "MITTZON | worktop"
+B(0.02, 0.12, 0, 1.20, 0.725, 0.75, white, 0.003)               # white cable/accessory strip
+B(0.047, 0.097, 0.40, 0.65, 0.75, 0.752, dark)                 # cable lid
+B(0.04, 0.10, 0.76, 1.00, 0.744, 0.751, felt)                  # pen tray
+for ly in (0.07, 1.13):                                        # height-adjustable T-legs
     B(0.08, 0.78, ly - 0.03, ly + 0.03, 0, 0.035, white, 0.006)
     B(0.30, 0.36, ly - 0.025, ly + 0.025, 0.035, 0.45, white, 0.004)
     B(0.305, 0.355, ly - 0.02, ly + 0.02, 0.45, 0.69, white, 0.004)
     B(0.08, 0.76, ly - 0.022, ly + 0.022, 0.69, 0.725, white, 0.004)
-B(0.16, 0.20, 6.67, 7.73, 0.665, 0.705, white)                 # underframe beam
-B(0.08, 0.28, 7.05, 7.45, 0.56, 0.665, felt, 0.01)             # cable basket
-B(0.46, 0.76, 6.80, 7.60, 0.75, 0.753, felt)                   # desk mat
-B(0.58, 0.72, 7.03, 7.37, 0.753, 0.765, white, 0.003)          # keyboard, centred on the screen
-B(0.56, 0.70, 7.42, 7.56, 0.753, 0.758, white, 0.002)          # trackpad
-B(0.13, 0.26, 7.64, 7.77, 0.75, 0.80, alu, 0.01)               # Mac mini, window end
-# The window is beside the ultrawide rather than behind the person using it.
-ultrawide(0.30, 7.20, math.pi)
+B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)                 # underframe beam
+B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)             # cable basket
+B(0.46, 0.76, 0.20, 1.00, 0.75, 0.753, felt)                   # desk mat
+B(0.58, 0.72, 0.43, 0.77, 0.753, 0.765, white, 0.003)          # keyboard, centred on the screen
+B(0.56, 0.70, 0.82, 0.96, 0.753, 0.758, white, 0.002)          # trackpad
+B(0.13, 0.26, 1.04, 1.17, 0.75, 0.80, alu, 0.01)               # Mac mini
+ultrawide(0.30, 0.60, math.pi)
 # light bar on the screen's top edge (curved-screen kind): asymmetric beam onto the desk, so no glare on the gloss
-B(0.30, 0.33, 6.95, 7.45, 1.245, 1.27, graphite, 0.008)
-B(0.27, 0.31, 7.17, 7.23, 1.20, 1.25, graphite, 0.005)         # clip + counterweight behind the panel
+B(0.30, 0.33, 0.35, 0.85, 1.245, 1.27, graphite, 0.008)
+B(0.27, 0.31, 0.57, 0.63, 1.20, 1.25, graphite, 0.005)         # clip + counterweight behind the panel
 if NIGHT:
-    light((0.335, 7.20, 1.24), "SPOT", 10, 2700, 0.01, aim=(0.65, 7.20, 0.75), cone=70)
-if not TOP:
-    B(0.04, 0.73, 7.62, 7.80, 1.47, 1.50, oak, 0.003)
+    light((0.335, 0.60, 1.24), "SPOT", 10, 2700, 0.01, aim=(0.65, 0.60, 0.75), cone=70)
+if VIEWS:                                                       # shelf on the desk panels, not beside the pillows
+    B(0.016, 0.20, 0.15, 1.05, 1.70, 1.73, oak, 0.003)
     for i, mat in enumerate((books[0], books[1], books[3])):
-        B(0.12 + i * 0.034, 0.15 + i * 0.034, 7.63, 7.78, 1.50, 1.68 + i * 0.012, mat)
+        B(0.03, 0.18, 0.22 + i * 0.034, 0.25 + i * 0.034, 1.73, 1.91 + i * 0.012, mat)
+chair = mirra2(1.12, 0.60, math.pi)
+chair.name = "Mirra 2"
+ungroup()
 if NIGHT:
     light((0.74, yc - 0.12, H - 0.03), "SPOT", 17, 2700, 0.06, aim=(0.02, yc, 1.4), cone=54)
-mirra2(1.12, 7.20, math.pi)                                    # centred on the screen: 28 cm off the bed, 26 off the wall
 bpy.context.view_layer.update()
 assert sofa_art.location.z - sofa_art.dimensions.z/2 > 0.90 and sofa_y + sofa_art.dimensions.y/2 < 7.14  # headrests / radiator
-# ponytail: check the tight axis against the generated furniture, not just the nominal mattress width.
-aisle = (end_board.location.y - end_board.dimensions.y/2) - (wardrobe_plinth.location.y + wardrobe_plinth.dimensions.y/2)
-desk_gap = (desk.location.y - desk.dimensions.y/2) - (end_board.location.y + end_board.dimensions.y/2)
-assert abs(aisle - (0.54 if BED == 140 else 0.34)) < 1e-4 and abs(desk_gap - 0.02) < 1e-4, (aisle, desk_gap)
+# ponytail: check the working position against the model; the 8 cm at the window is not a second aisle.
+wardrobe_face = wardrobe_plinth.location.y + wardrobe_plinth.dimensions.y/2
+desk_start = desk.matrix_world.translation.y - desk.dimensions.y/2
+bed_start = end_board.location.y - end_board.dimensions.y/2
+assert abs(desk_start - wardrobe_face - (0.24 if BED == 160 else 0.44)) < 1e-4
+assert abs(bed_start - desk_start - desk.dimensions.y - 0.04) < 1e-4
+assert abs(7.80 - bed_start - end_board.dimensions.y - 0.08) < 1e-4
+assert (mattress.dimensions - Vector((2.0, BED/100, 0.18))).length < 1e-4
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
+chair_pts = [o.matrix_world @ Vector(v) for o in chair.children_recursive if o.type == "MESH" for v in o.bound_box]
+assert min(p.y for p in chair_pts) > wardrobe_face + 0.50 and max(p.y for p in chair_pts) < bed_start - 0.30
+assert max(p.x for p in chair_pts) < drawer.location.x - drawer.dimensions.x/2 and drawer.location.y + 1.5*drawer.dimensions.y < bed_start
 # Sample a rib, its groove, a joint and a plain face: same profile on both sides, unbroken above desk height.
 dg = bpy.context.evaluated_depsgraph_get()
 for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch, 0.016)):
     faces = []
-    for start, z in ((desk_left - 6*pitch, 0.79), (desk_left, 0.79), (desk_left, C - 0.01)):
-        hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((0.04, start + offset, z)), Vector((-1, 0, 0)))
+    for edge, z in ((step_y + 6*pitch, 0.79), (step_y, 0.79), (step_y, C - 0.01)):
+        hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((0.04, edge - offset, z)), Vector((-1, 0, 0)))
         assert hit and abs(p.x - depth) < 0.0001 and face.active_material == (smoked if offset == pitch else panel_oak)
         faces.append(face)
     assert faces[1] == faces[2]
@@ -950,8 +964,8 @@ KEYS = [  # walkthrough stops (time s, eye, look-at), timed for <= 0.75 m/s and 
     (3.2, (3.75, 2.15, 1.62), (5.40, 4.50, 1.20)),   # hall opens up on the right: dining, sofa, terrace light
     (5.5, (3.25, 3.30, 1.62), (2.00, 6.60, 1.20)),   # bear left to the bedroom (a dead end, so it comes first)
     (6.9, (2.80, 3.75, 1.62), (0.60, 6.40, 1.00)),   # doorway: bed, desk + window beyond
-    (8.7, (2.70, 4.75, 1.62), (0.05, 5.75, 0.80)),   # bed + oak headboard
-    (11.9, (2.62, 6.50, 1.62), (0.30, 7.35, 0.95)),  # along the bed's foot: desk at the window
+    (8.7, (2.70, 4.75, 1.62), (0.30, desk_y0 + 0.60, 1.08)),  # desk on the wardrobe side
+    (11.9, (2.62, 6.50, 1.62), (0.18, yc, 0.86)),             # headboard beside the window
     (16.8, (2.62, 6.50, 1.62), (3.25, 4.40, 1.40)),  # turn right: slat panel wall, toward the door
     (19.9, (2.62, 5.70, 1.62), (1.00, 4.30, 1.30)),  # wardrobe across the bed, 3/4
     (22.0, (2.72, 4.75, 1.62), (2.95, 2.20, 1.40)),  # out the door
@@ -1015,9 +1029,9 @@ if VIEWS:
     shots = {"render_living_tv": ((7.2, TY - 0.05, 1.35), (3.45, TY + 0.1, 1.0)),
              "render_sofa": ((3.66, 6.55, 1.14), (7.23, 6.18, 0.82)),
              "render_living_length": ((3.95, 2.3, 1.55), (4.55, 7.8, 1.3)),   # the 5.9 m run, like the living-room photo
-             "render_bedroom": ((3.21, 4.84, 1.03), (0.62, 6.16, 0.52)),
-             "render_bedroom_joinery": ((3.22, 5.71, 1.00), (0.02, 6.25, 0.75)),
-             "render_bedroom_office": ((2.67, 6.27, 1.38), (0.20, 7.14, 1.32)),
+             "render_bedroom": ((3.18, 4.78, 1.24), (0.62, 6.40, 0.99)),
+             "render_bedroom_joinery": ((3.22, 6.93, 1.00), (0.02, 6.45, 0.76)),
+             "render_bedroom_office": ((3.18, 7.02, 1.31), (0.10, desk_y0 + 0.63, 1.24)),
              "render_dining": ((5.20, 7.12, 1.55), (6.02, 1.0, 1.12)),
              "render_kitchen": ((4.99, 3.03, 1.60), (6.55, 1.00, 1.39)),
              "render_entrance": ((3.25, 2.8, 1.55), (4.45, 0.7, 1.0))}
@@ -1039,20 +1053,20 @@ for name, pose in shots.items():
             r.resolution_x, r.resolution_y = (long_edge*3//4, long_edge) if portrait else (long_edge, long_edge*2//3)
             if name == "render_bedroom_joinery":
                 r.resolution_y = long_edge
-            cam.data.lens = {"render_dining": 38, "render_bedroom_joinery": 22}.get(name, 18)
+            cam.data.lens = {"render_dining": 38, "render_bedroom_joinery": 19}.get(name, 18)
             if not NIGHT:
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + ".png")
-    if name == "render_bedroom_joinery" and not (PREVIEW or NIGHT) and BED == 140:
-        r.filepath = "//renders/bedroom-joinery/render_bedroom_joinery.png"
+    if name == "render_bedroom_joinery" and not (PREVIEW or NIGHT) and BED == 160:
+        r.filepath = "//renders/bed-at-window/render_bedroom_joinery.png"
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")
         for area in bpy.context.screen.areas:
             if area.type == "VIEW_3D":
                 area.spaces.active.region_3d.view_perspective = "CAMERA"
                 area.spaces.active.shading.color_type = "TEXTURE"
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "bedroom-joinery.blend"), relative_remap=False)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "bed-at-window.blend"), relative_remap=False)
     if WALK and os.path.exists(r.filepath):
         continue
     bpy.ops.render.render(write_still=True)
