@@ -4,10 +4,11 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --preview
       blender -b -P apartment.py -- --top      (plan view, oriented like the floor plan)
       blender -b -P apartment.py -- --views    (eye-level interiors, including a face-on bedroom joinery view)
+      blender -b -P apartment.py -- --pov      (standing views throughout, --eye-height=1.75 above each finished floor)
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
-      add --night to any of these: blue hour, warm lamps + LEDs on, writes *_night.png
+      add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
-Images go to renders/bed-opposite-wall/. The final daytime joinery view also saves the full-height .blend.
+Design stills go to renders/bed-opposite-wall/; the standing tour goes to renders/standing-pov/.
 Coords in metres from the floor plan: X = north (plan right), Y = west (plan up,
 windows), Z = up. Far walls (west facade + north wall) are full height, the rest
 are cut at C so the furniture reads, Sims-style.
@@ -18,15 +19,24 @@ from mathutils import Vector
 PREVIEW = "--preview" in sys.argv
 TOP = "--top" in sys.argv
 WALK = "--walk" in sys.argv
-VIEWS = "--views" in sys.argv or WALK  # full-height walls + ceiling
+POV = "--pov" in sys.argv
+if POV and (TOP or WALK):
+    raise ValueError("Use --pov on its own or with --night, not with --top or --walk")
+VIEWS = "--views" in sys.argv or WALK or POV  # full-height walls + ceiling
 NIGHT = "--night" in sys.argv
 OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" in a)
 BED = int(OPT.get("bed", 160))
 if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
 SUF = (f"_bed{BED}" if BED != 160 else "") + ("_night" if NIGHT else "")
+if POV:
+    eye_height = float(OPT.get("eye-height", 1.75))
+    if not 0.65 <= eye_height <= 2.20:
+        raise ValueError("--eye-height is the measured lens/eye height in metres (0.65–2.20)")
+    if eye_height != 1.75:
+        SUF += f"_eye{eye_height:g}m"
 OUT = os.path.dirname(os.path.abspath(__file__))
-REN = os.path.join(OUT, "renders", "bed-opposite-wall")
+REN = os.path.join(OUT, "renders", "standing-pov" if POV else "bed-opposite-wall")
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
 C = H if VIEWS else 0.9  # cutaway height; eye-level views keep walls whole
@@ -211,6 +221,20 @@ for k, v in {"Scale": 1, "Brick Width": 0.05, "Row Height": 0.018, "Mortar Size"
     brk.inputs[k].default_value = v  # ponytail: brick texture = fake code lines
 L.new(brk.outputs["Color"], N["Principled BSDF"].inputs["Emission Color"])
 glass = M("glass", (0.9, 0.95, 1.0), 0.02, {"Alpha": 0.08})
+if POV:  # Thin glazing: reflect at grazing angles without turning the view through a sunlit pane milky.
+    N, L = glass.node_tree.nodes, glass.node_tree.links
+    clear, fres, mix = N.new("ShaderNodeBsdfTransparent"), N.new("ShaderNodeFresnel"), N.new("ShaderNodeMixShader")
+    polished = N["Principled BSDF"]
+    polished.inputs["Alpha"].default_value = polished.inputs["Metallic"].default_value = 1
+    fres.inputs["IOR"].default_value = 1.46
+    L.new(fres.outputs[0], mix.inputs[0])
+    L.new(clear.outputs[0], mix.inputs[1])
+    L.new(polished.outputs[0], mix.inputs[2])
+    back = N.new("ShaderNodeMixShader")
+    L.new(N.new("ShaderNodeNewGeometry").outputs["Backfacing"], back.inputs[0])
+    L.new(mix.outputs[0], back.inputs[1])
+    L.new(clear.outputs[0], back.inputs[2])
+    L.new(back.outputs[0], N["Material Output"].inputs["Surface"])
 paper = M("paper_lantern", (0.90, 0.86, 0.76), 0.9, {"Emission Color": (1.0, 0.78, 0.5, 1), "Emission Strength": 0.55})
 leaf = M("leaf", (0.12, 0.25, 0.09), 0.6, noise=((0.22, 0.36, 0.14), (3, 3, 3), 0))
 olive = M("olive_leaf", (0.34, 0.40, 0.28), 0.8, noise=((0.48, 0.52, 0.40), (4, 4, 4), 0))
@@ -332,12 +356,19 @@ def radiator(x0, n, north=False, z0=0.15, h=2.0):
     CYL(*((7.38, e) if north else (e, 7.73)), 0, z0, 0.011, alu, seg=8)
 
 
-def window(x0, x1, z0, z1, f, y=7.93):
+def window(x0, x1, z0, z1, f, y=7.93, open_slider=False):
     m = (x0 + x1) / 2
     for a in ((x0, x0 + f, z0, z1), (x1 - f, x1, z0, z1), (x0, x1, z0, z0 + f),
               (x0, x1, z1 - f, z1), (m - f / 2, m + f / 2, z0, z1)):
         B(a[0], a[1], y - 0.04, y + 0.04, a[2], a[3], black)
-    B(x0, x1, y - 0.003, y + 0.003, z0, z1, glass)
+    if open_slider:  # Moving sash is parked in front of the fixed right pane; the left opening is usable.
+        B(m, x1, y - 0.003, y + 0.003, z0 + f, z1 - f, glass)
+        B(m - 0.055, x1 - 0.055, y - 0.058, y - 0.052, z0 + f, z1 - f, glass)
+        for x in (m - 0.085, x1 - 0.105):
+            B(x, x + 0.05, y - 0.085, y - 0.038, z0 + f, z1 - f, black, 0.002)
+        B(m - 0.075, m - 0.055, y - 0.115, y - 0.08, 0.96, 1.16, graphite, 0.006)
+    else:
+        B(x0, x1, y - 0.003, y + 0.003, z0, z1, glass)
 
 
 def curtain(x0, x1, y, folds, amp=0.045):
@@ -471,7 +502,8 @@ poly = [(0, 1.27), (1.84, 1.27), (1.84, 0), (7.44, 0), (7.44, 7.8), (0, 7.8)]
 me = bpy.data.meshes.new("floor")
 me.from_pydata([(x, y, 0.002) for x, y in poly], [], [list(range(len(poly)))])
 obj(me, floor, (0, 0, 0))
-B(-40, 40, -40, 40, -0.32, -0.3, ground)
+if not POV:
+    B(-40, 40, -40, 40, -0.32, -0.3, ground)  # presentation plinth, not an actual view outside the windows
 for a in ((-0.3, 7.74, 0.9, 8.15), (1.84, 7.74, -0.3, 0.9)):
     B(*a, -0.3, 0, concrete)
 
@@ -497,9 +529,16 @@ if VIEWS:
     B(-0.3, 7.74, -0.3, 8.15, H, H + 0.25, plaster)  # ceiling + closed front door, eye-level views only
     B(3.2, 4.2, -0.3, -0.25, 2.1, H, plaster)
     B(3.2, 4.2, -0.25, -0.2, 0, 2.1, dark)
+if POV:  # assumed 2.10 m door heads give the first-person views a familiar scale cue
+    for jamb in ((2.35, 3.20, 3.85, 4.0), (1.69, 1.84, 3.05, 3.85), (2.95, 3.10, 1.0, 2.60)):
+        B(*jamb, 2.10, H, plaster)
+        B(*jamb, 2.082, 2.10, oak)
+    B(3.30, 3.335, -0.20, -0.188, 0.96, 1.09, black, 0.004)
+    B(3.306, 3.328, -0.188, -0.138, 1.015, 1.033, black, 0.004)
+    B(3.313, 3.427, -0.146, -0.128, 1.015, 1.033, black, 0.004)
 
 window(0.83, 2.57, 0.37, 2.48, 0.06)   # sill/head heights read off the bedroom photo
-window(4.03, 6.82, 0.0, 2.55, 0.08)    # slider head read off the living-room photo
+window(4.03, 6.82, 0.0, 2.55, 0.08, open_slider=POV)    # slider head read off the living-room photo
 radiator(2.66, 7)               # bedroom: pier between the partition and the window (developer plan)
 radiator(7.14, 7, north=True)   # living: concrete north wall, in the window corner (developer plan)
 
@@ -509,10 +548,78 @@ B(3.62, 7.74, 9.44, 9.46, -0.02, 1.05, glass)
 B(7.72, 7.74, 8.15, 9.44, -0.02, 1.05, glass)
 B(3.62, 7.74, 9.42, 9.5, -0.02, 0.05, black)
 B(5.9, 7.6, 9.05, 9.38, -0.02, 0.42, concrete, 0.01)
-for i in range(8):
-    SPH(6.0 + i * 0.2, 9.2, 0.62, 0.17, olive, 1.5)
 lounge_chair(4.6, 8.8, -0.4)
-plant(6.35, 8.6, 1.5, 0.32, 0.9, pot_r=0.22, leaves=olive, trunk=True, n=22)   # olive tree behind the fixed glass
+if not POV:
+    for i in range(8):
+        SPH(6.0 + i * 0.2, 9.2, 0.62, 0.17, olive, 1.5)
+    plant(6.35, 8.6, 1.5, 0.32, 0.9, pot_r=0.22, leaves=olive, trunk=True, n=22)
+else:
+    for bounds in ((3.62, 7.74, 9.433, 9.467), (7.713, 7.747, 8.15, 9.44)):
+        B(*bounds, 1.047, 1.065, alu, 0.006)
+    for x in (4.22, 4.82, 5.42, 6.02, 6.62, 7.22):
+        B(x, x+0.002, 8.15, 9.44, -0.020, -0.019, micro)
+    for y in (8.53, 9.13):
+        B(3.62, 7.72, y, y+0.002, -0.020, -0.019, micro)
+    soil = M("Potting earth", (0.048, 0.032, 0.023), 0.98)
+    blade = M("Sedge | leaf", (0.105, 0.17, 0.057), 0.75)
+    olive_leaf = M("Olive | narrow leaf", (0.115, 0.19, 0.087), 0.65)
+    rng = random.Random(43)
+    verts, faces = [], []
+
+    def leaf_mesh(a, b, width, sag):
+        d = b-a
+        side = Vector((-d.y, d.x, 0)).normalized()*width
+        mid = a+d*0.49
+        mid.z += sag
+        k = len(verts)
+        verts.extend((a, mid+side, mid+Vector((0, 0, width*0.25)), mid-side, b))
+        faces.extend(((k,k+1,k+2), (k,k+2,k+3), (k+2,k+1,k+4), (k+3,k+2,k+4)))
+
+    def finish_foliage(label, mat):
+        mesh = bpy.data.meshes.new(label)
+        mesh.from_pydata(verts, [], faces)
+        obj(mesh, mat, (0, 0, 0), smooth=True).name = label
+        verts.clear()
+        faces.clear()
+
+    B(5.93, 7.57, 9.08, 9.35, 0.42, 0.425, soil)
+    for i in range(9):
+        for j in range(64):
+            a = Vector((5.99+i*0.19+rng.uniform(-0.035, 0.035), 9.21+rng.uniform(-0.038, 0.038), 0.423))
+            yaw, reach = rng.uniform(0, math.tau), rng.uniform(0.035, 0.17)
+            b = a + Vector((reach*math.cos(yaw), reach*math.sin(yaw), rng.uniform(0.17, 0.34)))
+            leaf_mesh(a, b, rng.uniform(0.003, 0.009), 0.065)
+    finish_foliage("Terrace | sedges", blade)
+    vessel(6.35, 8.60, -0.02, [(0.157, 0), (0.208, 0.37), (0.193, 0.375), (0.178, 0.346)], concrete)
+    CYL(6.35, 8.6, 0.327, 0.33, 0.18, soil)
+
+    def twig(a, b, r0, r1):
+        c, d = (a+b)/2, b-a
+        stem = CYL(c.x, c.y, c.z-d.length/2, c.z+d.length/2, r0, bark, r1, seg=8)
+        stem.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+
+    root = Vector((6.35, 8.60, 0.33))
+    fork = root + Vector((-0.034, 0.012, 0.46))
+    twig(root, fork, 0.021, 0.016)
+    for i in range(10):
+        yaw, reach = i*2.40, rng.uniform(0.16, 0.31)
+        end = fork + Vector((reach*math.cos(yaw), reach*math.sin(yaw), rng.uniform(0.39, 0.68)))
+        twig(fork, end, 0.012, 0.003)
+        for j in range(8):
+            start = fork.lerp(end, rng.uniform(0.32, 0.98))
+            az = yaw+rng.uniform(-1.6, 1.6)
+            tip = start + Vector((0.105*math.cos(az), 0.105*math.sin(az), rng.uniform(0.045, 0.19)))
+            twig(start, tip, 0.004, 0.001)
+            for k in range(6):
+                base = start.lerp(tip, (k+0.5)/6)
+                for sign in (-1, 1):
+                    angle = az + sign*rng.uniform(0.65, 1.35)
+                    leaf_mesh(base, base+Vector((0.061*math.cos(angle), 0.061*math.sin(angle),
+                              rng.uniform(-0.022, 0.028))), 0.007, 0.005)
+    finish_foliage("Terrace | olive canopy", olive_leaf)
+    if NIGHT:
+        CYL(6.35, 8.72, 0.329, 0.35, 0.027, graphite)
+        light((6.35, 8.72, 0.36), "SPOT", 7, 2700, 0.025, aim=(6.32, 8.59, 1.33), cone=80)
 
 # ---------- living: lounge ----------
 LS = 1.24  # sofa in the window corner as on the developer plan: chaise end 41 cm from the glass
@@ -765,15 +872,64 @@ B(1.84, 2.95, 0.85, 2.8, 0, 0.006, micro)
 B(1.9, 2.5, 0.95, 1.55, 0, 0.85, white, 0.02)                  # washer + dryer
 B(1.9, 2.5, 1.6, 2.2, 0, 0.85, white, 0.02)
 B(1.9, 2.55, 0.92, 2.25, 0.85, 0.88, oak, 0.003)
+if POV:  # the utility was previously only seen as a cutaway: finish the two existing appliance fronts
+    for y in (1.25, 1.90):
+        for x, radius, mat in ((2.505, 0.195, alu), (2.516, 0.178, graphite), (2.527, 0.145, tv_screen)):
+            CYL(x, y, 0.373, 0.385, radius, mat, seg=64).rotation_euler.y = math.pi / 2
+        B(2.5, 2.508, y - 0.255, y - 0.075, 0.694, 0.785, white, 0.004)
+        B(2.503, 2.513, y + 0.045, y + 0.225, 0.710, 0.755, graphite, 0.003)
+        CYL(2.515, y - 0.005, 0.73, 0.752, 0.030, alu).rotation_euler.y = math.pi / 2
+    light((2.65, 1.82, H-0.025), "SPOT", 24, 3500, 0.08, aim=(2.18, 1.62, 0.63), cone=110)
 
 # ---------- bathroom: microcement + oak ----------
 B(0, 1.69, 1.27, 3.85, 0, 0.006, micro)
-for a in ((0, 1.69, 1.27, 1.97, 0, 0.1), (0, 0.08, 1.27, 1.97, 0.1, 0.55), (1.61, 1.69, 1.27, 1.97, 0.1, 0.55),
-          (0, 1.69, 1.27, 1.35, 0.1, 0.55), (0, 1.69, 1.89, 1.97, 0.1, 0.55)):
-    B(*a, ceramic, 0.01)
-B(0, 0.5, 2.4, 2.76, 0.22, 0.42, ceramic, 0.06, True)          # wall-hung WC
+if not POV:
+    for a in ((0, 1.69, 1.27, 1.97, 0, 0.1), (0, 0.08, 1.27, 1.97, 0.1, 0.55), (1.61, 1.69, 1.27, 1.97, 0.1, 0.55),
+              (0, 1.69, 1.27, 1.35, 0.1, 0.55), (0, 1.69, 1.89, 1.97, 0.1, 0.55)):
+        B(*a, ceramic, 0.01)
 B(0, 0.48, 3.0, 3.75, 0.45, 0.85, oak, 0.004)                  # vanity
-B(0.08, 0.42, 3.15, 3.6, 0.85, 0.96, ceramic, 0.03)
+if POV:
+    # One continuous enamel shell: rim, sloping well, and a flat floor under the waste.
+    bath_verts, bath_faces = [], []
+    for z, hx, hy, rad in ((0.006,.842,.348,.016), (.544,.842,.348,.016), (.550,.835,.340,.022),
+                           (.550,.780,.285,.100), (.537,.772,.277,.106), (.206,.656,.204,.149),
+                           (.171,.621,.188,.150), (.158,.595,.173,.148)):
+        for i, (sx, sy) in enumerate(((1,1), (-1,1), (-1,-1), (1,-1))):
+            for j in range(9):
+                a = (i+j/8)*math.pi/2
+                bath_verts.append((0.845+sx*(hx-rad)+rad*math.cos(a), 1.62+sy*(hy-rad)+rad*math.sin(a), z))
+    for k in range(0, len(bath_verts)-36, 36):
+        bath_faces.extend((k+j, k+(j+1)%36, k+36+(j+1)%36, k+36+j) for j in range(36))
+    me = bpy.data.meshes.new("Bath | rolled rim")
+    me.from_pydata(bath_verts, [], [*bath_faces, tuple(range(len(bath_verts)-36, len(bath_verts)))])
+    obj(me, ceramic, (0, 0, 0), smooth=True)
+    CYL(0.315, 1.62, 0.158, 0.162, 0.032, alu)
+    nickel = M("Brushed nickel", (0.29, 0.32, 0.31), 0.30, {"Metallic": 0.85})
+    B(0.22, 0.68, 1.275, 1.375, 1.017, 1.032, nickel, 0.003)
+    for x, h, finish in ((0.31, 0.133, clay), (0.392, 0.154, graphite)):
+        CYL(x, 1.327, 1.032, 1.032+h, 0.027, finish)
+        CYL(x, 1.327, 1.032+h, 1.052+h, 0.014, black)
+    vessel(0.25, 2.58, 0.20, [(0.081, 0), (0.136, 0.054), (0.172, 0.15), (0.177, 0.194),
+           (0.152, 0.196), (0.085, 0.055)], ceramic).scale.x = 1.43
+    SPH(0.25, 2.58, 0.404, 0.178, ceramic, 0.075).scale.x = 1.42
+    B(0, 0.010, 2.48, 2.68, 0.95, 1.07, alu, 0.004)
+    for y, rad in ((2.55, 0.028), (2.62, 0.019)):
+        CYL(0.012, y, 1.005, 1.009, rad, graphite).rotation_euler.y = math.pi / 2
+    vessel(0.25, 3.375, 0.85, [(0.096, 0), (0.153, 0.04), (0.177, 0.102), (0.172, 0.11),
+           (0.160, 0.104), (0.079, 0.016)], ceramic).scale.y = 1.25
+    CYL(0.25, 3.375, 0.866, 0.867, 0.019, alu)
+    B(0, 0.22, 3.366, 3.384, 1.062, 1.078, black, 0.004)
+    B(0.014, 0.021, 3.03, 3.72, 1.15, 2.08, mirror, 0.003)
+    B(0.018, 0.054, 3.09, 3.66, 2.115, 2.135, glow, 0.003)
+    CYL(0.042, 1.62, 0.90, 2.18, 0.011, nickel)
+    B(0.039, 0.22, 1.612, 1.628, 2.158, 2.174, nickel, 0.003)
+    CYL(0.215, 1.62, 2.137, 2.160, 0.085, nickel)
+    B(0, 0.068, 1.49, 1.75, 0.866, 0.906, nickel, 0.01)
+    B(0.060, 0.195, 1.605, 1.635, 0.857, 0.885, nickel, 0.008)
+    light((0.83, 2.52, H-0.025), "SPOT", 65, 3800, 0.09, aim=(0.68, 2.03, 0.40), cone=115)
+else:
+    B(0, 0.5, 2.4, 2.76, 0.22, 0.42, ceramic, 0.06, True)
+    B(0.08, 0.42, 3.15, 3.6, 0.85, 0.96, ceramic, 0.03)
 B(0.8, 1.4, 2.05, 2.5, 0.006, 0.02, linen_w, 0.01)
 plant(1.45, 3.6, 0.6, 0.12, 0.35, pot_r=0.09, n=5)
 
@@ -850,8 +1006,16 @@ for i in range(24):
     B(x, x + 0.058, -half + 0.034, half - 0.034, 0.114, 0.14, oak, 0.002)
 mattress = B(0.045, 2.045, -half + 0.02, half - 0.02, 0.14, 0.32, linen_w, 0.032, True)
 mattress.name = f"Sunoko | {BED} x 200 mattress"
-B(0.50, 2.055, -half + 0.012, half - 0.012, 0.285, 0.361, linen, 0.036, True)
-B(1.57, 1.92, -half + 0.008, half - 0.008, 0.352, 0.370, indigo, 0.009)
+duvet = B(0.50, 2.055, -half + 0.012, half - 0.012, 0.285, 0.361, linen, 0.036, True)
+throw = B(1.57, 1.92, -half + 0.008, half - 0.008, 0.352, 0.370, indigo, 0.009)
+if POV:
+    folds = bpy.data.textures.new("Linen | shallow folds", type="CLOUDS")
+    folds.noise_scale, folds.noise_depth = 0.21, 1
+    for cover in (duvet, throw):
+        mesh = cover.modifiers.new("Fabric surface", "SUBSURF")
+        mesh.subdivision_type, mesh.levels, mesh.render_levels = "SIMPLE", 3, 4
+        ripple = cover.modifiers.new("Shared drape", "DISPLACE")
+        ripple.texture, ripple.texture_coords, ripple.direction, ripple.strength = folds, "GLOBAL", "Z", 0.027
 for y0, y1 in ((-half + 0.09, -0.028), (0.028, half - 0.09)):
     pillow = B(0.07, 0.49, y0, y1, 0.319, 0.429, linen_w, 0.05, True)
 if VIEWS:
@@ -883,6 +1047,15 @@ B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)                 # underframe beam
 B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)             # cable basket
 B(0.46, 0.76, 0.20, 1.00, 0.75, 0.753, felt)                   # desk mat
 B(0.58, 0.72, 0.43, 0.77, 0.753, 0.765, white, 0.003)          # keyboard, centred on the screen
+if POV:
+    B(0.585, 0.714, 0.438, 0.762, 0.764, 0.766, alu, 0.003)
+    for row in range(6):
+        x = 0.589 + row*0.021
+        keys = [1]*15 if row < 5 else [1, 1, 1, 6, 1, 1, 1, 1, 1, 1]
+        y = 0.443
+        for width in keys:
+            B(x, x+0.017, y, y+width*0.021-0.003, 0.766, 0.768, white, 0.002)
+            y += width*0.021
 B(0.56, 0.70, 0.82, 0.96, 0.753, 0.758, white, 0.002)          # trackpad
 B(0.13, 0.26, 1.04, 1.17, 0.75, 0.80, alu, 0.01)               # Mac mini
 ultrawide(0.30, 0.60, math.pi)
@@ -933,6 +1106,35 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 bg = world.node_tree.nodes["Background"]
 bg.inputs["Color"].default_value, bg.inputs["Strength"].default_value = (0.62, 0.74, 0.95, 1), 0.65
+if POV and not NIGHT:
+    N, L = world.node_tree.nodes, world.node_tree.links
+    sky = N.new("ShaderNodeTexSky")
+    sky.sun_disc, sky.sun_elevation, sky.sun_rotation = False, el, math.atan2(to_sun.y, to_sun.x)
+    L.new(sky.outputs["Color"], bg.inputs["Color"])
+    bg.inputs["Strength"].default_value = 0.19
+    # Keep physical sky illumination, but show an anonymous atmospheric gradient rather than a false site view.
+    direction, axes, height = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeSeparateXYZ"), N.new("ShaderNodeMath")
+    height.operation = "MULTIPLY_ADD"
+    height.inputs[1].default_value = height.inputs[2].default_value = 0.5
+    L.new(direction.outputs["Normal"], axes.inputs[0])
+    L.new(axes.outputs["Z"], height.inputs[0])
+    haze = N.new("ShaderNodeValToRGB")
+    ramp = haze.color_ramp
+    ramp.elements[0].color, ramp.elements[1].color = (0.25, 0.29, 0.31, 1), (0.35, 0.59, 0.85, 1)
+    ramp.elements.new(0.48).color = (0.77, 0.81, 0.80, 1)
+    ramp.interpolation = "EASE"
+    L.new(height.outputs[0], haze.inputs[0])
+    outside, mx = N.new("ShaderNodeBackground"), N.new("ShaderNodeMixShader")
+    outside.inputs["Strength"].default_value = 1.65
+    L.new(haze.outputs[0], outside.inputs["Color"])
+    path, seen = N.new("ShaderNodeLightPath"), N.new("ShaderNodeMath")
+    seen.operation = "MAXIMUM"
+    L.new(path.outputs["Is Camera Ray"], seen.inputs[0])
+    L.new(path.outputs["Is Glossy Ray"], seen.inputs[1])
+    L.new(seen.outputs[0], mx.inputs[0])
+    L.new(bg.outputs[0], mx.inputs[1])
+    L.new(outside.outputs[0], mx.inputs[2])
+    L.new(mx.outputs[0], N["World Output"].inputs["Surface"])
 if NIGHT:  # blue hour: deep-blue sky, a faint cool moon on the same bearing
     sun.data.energy, sun.data.color = 0.05, (0.65, 0.75, 1.0)
     bg.inputs["Color"].default_value, bg.inputs["Strength"].default_value = (0.03, 0.05, 0.12, 1), 0.35
@@ -1039,7 +1241,56 @@ if VIEWS:
              "render_dining": ((5.20, 7.12, 1.55), (6.02, 1.0, 1.12)),
              "render_kitchen": ((4.99, 3.03, 1.60), (6.55, 1.00, 1.39)),
              "render_entrance": ((3.25, 2.8, 1.55), (4.45, 0.7, 1.0))}
-    if WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
+    if POV:
+        cam.data.sensor_fit, cam.data.sensor_width, cam.data.lens = "HORIZONTAL", 36, 32
+        r.resolution_x, r.resolution_y = (960, 640) if PREVIEW else (2160, 1440)
+        r.image_settings.file_format, r.image_settings.quality = "JPEG", 94
+        r.use_persistent_data = True
+        scene.cycles.samples = 32 if PREVIEW else 160
+        scene.view_settings.look = "None"
+        scene.view_settings.use_white_balance = True
+        scene.view_settings.white_balance_temperature = 3500 if NIGHT else 5200
+        scene.view_settings.exposure = -0.15 if NIGHT else 0.85
+        shots = {}
+        for name, (x, y), aim in (
+            ("01_entry", (3.65, 0.48), (4.35, 4.22, 1.32)),
+            ("01b_entry_storage", (3.48, 2.78), (4.33, 1.09, 1.00)),
+            ("02_laundry", (3.95, 1.60), (2.32, 1.57, 0.75)),
+            ("03_bath", (1.52, 3.28), (0.74, 1.54, 0.69)),
+            ("04_vanity", (1.45, 2.26), (0.18, 2.99, 0.94)),
+            ("05_living_length", (4.03, 2.05), (5.15, 7.62, 1.22)),
+            ("06_dining", (4.83, 6.95), (5.90, 2.27, 1.12)),
+            ("07_kitchen", (4.65, 3.11), (6.46, 1.02, 1.21)),
+            ("08_sofa", (4.20, 7.31), (6.79, 5.69, 1.02)),
+            ("09_tv_wall", (6.67, 4.30), (3.54, 6.20, 1.13)),
+            ("10_bedroom_entry", (2.75, 4.56), (1.36, 6.99, 1.08)),
+            ("11_bedroom", (0.47, 4.96), (2.63, 6.05, 0.86)),
+            ("12_office", (2.99, 7.43), (0.62, 6.79, 0.71)),
+            ("12b_wardrobe", (0.57, 6.29), (1.56, 4.54, 1.00)),
+            ("13_terrace", (4.04, 9.04), (6.75, 8.78, 0.98)),
+            ("14_terrace_return", (5.04, 8.25), (5.27, 4.20, 1.08)),
+        ):
+            # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
+            z = None
+            for dx, dy in [(0, 0)] + [(0.22*math.cos(i*math.tau/8), 0.22*math.sin(i*math.tau/8)) for i in range(8)]:
+                ok, p, normal, *_ = scene.ray_cast(dg, Vector((x+dx, y+dy, eye_height+0.12)), Vector((0, 0, -1)), distance=eye_height+0.18)
+                assert ok and -0.025 <= p.z <= 0.035 and normal.z > 0.98, (name, dx, dy, p)
+                if dx == dy == 0:
+                    z = p.z + eye_height
+            shots[name] = ((x, y, z), aim)
+        # Binding the stops to timeline markers also makes the saved .blend a browsable set of still cameras.
+        pov_frames = {name: i for i, name in enumerate(shots, 1)}
+        scene.frame_end = len(shots)
+        for name, (eye, target) in shots.items():
+            idx = pov_frames[name]
+            view = cam if idx == 1 else bpy.data.objects.new(name, cam.data)
+            if idx != 1:
+                scene.collection.objects.link(view)
+            view.name = "Standing | " + name
+            view.location = eye
+            view.rotation_euler = (Vector(target)-Vector(eye)).to_track_quat("-Z", "Y").to_euler()
+            scene.timeline_markers.new(name, frame=idx).camera = view
+    elif WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
         r.resolution_x, r.resolution_y = (640, 360) if PREVIEW else (1920, 1080)
         scene.cycles.samples = 16 if PREVIEW else 64
         r.use_persistent_data = True  # only the camera moves between frames
@@ -1048,7 +1299,9 @@ if VIEWS:
 if "only" in OPT:  # e.g. --only=bedroom renders render_bedroom + render_bedroom_office
     shots = {k: v for k, v in shots.items() if any(s in k for s in OPT["only"].split(","))}
 for name, pose in shots.items():
-    if pose:
+    if POV:
+        scene.frame_set(pov_frames[name])
+    elif pose:
         cam.location = pose[0]
         cam.rotation_euler = (Vector(pose[1]) - Vector(pose[0])).to_track_quat("-Z", "Y").to_euler()
         if not WALK:
@@ -1061,16 +1314,16 @@ for name, pose in shots.items():
             if not NIGHT:
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
-    r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + ".png")
-    if name == "render_bedroom_joinery" and not (PREVIEW or NIGHT) and BED == 160:
-        r.filepath = "//renders/bed-opposite-wall/render_bedroom_joinery.png"
+    r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
+    if name in ("render_bedroom_joinery", "11_bedroom") and not PREVIEW and not SUF:
+        r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")
         for area in bpy.context.screen.areas:
             if area.type == "VIEW_3D":
                 area.spaces.active.region_3d.view_perspective = "CAMERA"
                 area.spaces.active.shading.color_type = "TEXTURE"
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "bed-opposite-wall.blend"), relative_remap=False)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, os.path.basename(REN) + ".blend"), relative_remap=False)
     if WALK and os.path.exists(r.filepath):
         continue
     bpy.ops.render.render(write_still=True)

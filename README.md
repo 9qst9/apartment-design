@@ -4,6 +4,8 @@
 
 The bed is back toward the wardrobe, turned 180°: the pillows now meet the partition shared with the living room and the foot points toward the old headboard wall. The desk returns to the window end of that old wall, away from the radiator. Compare the [previous window-side bed](renders/bed-at-window/render_bedroom_joinery.png) and its [plan](renders/bed-at-window/render_topdown.png).
 
+**[Standing tour: all 16 day/night pairs](renders/standing-pov/gallery.html)** · [Daylight contact sheet](renders/standing-pov/standing-overview.jpg) · [Chair and bed corner, full size](renders/standing-pov/12_office.jpg). Open the gallery locally to browse the entrance, laundry, bathroom, living/dining room, kitchen, bedroom/office and terrace. The paired cameras stand at an estimated **1.75 m eye height above the finished floor**, not at the top of a person's head. Each uses the same 32 mm lens on a 36 mm-wide sensor (59° horizontal field). The outside is an abstract sky, not a reconstruction of the neighbourhood.
+
 | View | Afternoon | Night |
 |---|---|---|
 | Full-height headwall, face-on | [Day](renders/bed-opposite-wall/render_bedroom_joinery.png) | [Night](renders/bed-opposite-wall/render_bedroom_joinery_night.png) |
@@ -38,5 +40,15 @@ B=/Applications/Blender.app/Contents/MacOS/Blender
 ```
 
 Add `--night` for evening lighting, `--preview` for smaller stills, or `--bed=140` for a narrower mattress in the same arrangement. The final daytime joinery shot with the default 160 cm bed saves `bed-opposite-wall.blend`, a full-height scene with both artworks packed inside.
+
+For the standing tour:
+
+```sh
+"$B" -b --factory-startup --python-exit-code 1 -P apartment.py -- --pov
+"$B" -b --factory-startup --python-exit-code 1 -P apartment.py -- --pov --night
+open renders/standing-pov/gallery.html
+```
+
+The 2160 × 1440 JPEGs share the same 16 checked standing positions, with full walls and ceilings. The default day run saves `standing-pov.blend`: frames 1–16 select the 16 still cameras in gallery order. To calibrate, measure from the floor to the centre of your eyes in your usual indoor posture. For example, `--pov --eye-height=1.73 --only=office` renders just that view at 1.73 m without replacing the default image.
 
 The previous [modern Japanese gallery](renders/modern-japanese/) and its source (`1aafeae`) are unchanged. The earlier Japandi design and both Kyoto sizes remain in [`renders/`](renders/) at `1768073`.
