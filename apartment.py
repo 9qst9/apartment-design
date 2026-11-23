@@ -3,11 +3,11 @@
 Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --preview
       blender -b -P apartment.py -- --top      (plan view, oriented like the floor plan)
-      blender -b -P apartment.py -- --views    (eye-level: TV wall, sofa, living length, bedroom, office, dining, kitchen, entrance)
+      blender -b -P apartment.py -- --views    (eye-level interiors, including a face-on bedroom joinery view)
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on, writes *_night.png
       add --bed=160 for a wider platform instead of the 140; --only=bedroom renders a subset
-Images go to renders/two-tone-kitchen/. The final daytime kitchen shot also saves the full-height .blend.
+Images go to renders/bedroom-joinery/. The final daytime joinery view also saves the full-height .blend.
 Coords in metres from the floor plan: X = north (plan right), Y = west (plan up,
 windows), Z = up. Far walls (west facade + north wall) are full height, the rest
 are cut at C so the furniture reads, Sims-style.
@@ -26,7 +26,7 @@ if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
 SUF = (f"_bed{BED}" if BED != 140 else "") + ("_night" if NIGHT else "")
 OUT = os.path.dirname(os.path.abspath(__file__))
-REN = os.path.join(OUT, "renders", "two-tone-kitchen")
+REN = os.path.join(OUT, "renders", "bedroom-joinery")
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
 C = H if VIEWS else 0.9  # cutaway height; eye-level views keep walls whole
@@ -812,7 +812,7 @@ for x0, yd in ((0.02, 4.57), (0.765, 4.545), (1.51, 4.57)):      # doors on two 
     for z in (0.63, 1.17, 1.71, 2.25):
         Bc(x0 + 0.02, x1 - 0.02, yd + 0.014, yd + 0.021, z, z + 0.013, oak)
 
-# Headboardless sunoko: the deck extends 2 cm past the mattress on all four sides.
+# Freestanding sunoko: the deck extends 2 cm past the mattress on all four sides.
 bed_y1 = 6.58
 bed_y0 = bed_y1 - BED / 100 - 0.04
 yc = (bed_y0 + bed_y1) / 2
@@ -831,18 +831,34 @@ B(0.50, 2.055, bed_y0 + 0.012, bed_y1 - 0.012, 0.285, 0.361, linen, 0.036, True)
 B(1.57, 1.92, bed_y0 + 0.008, bed_y1 - 0.008, 0.352, 0.370, indigo, 0.009)
 for y0, y1 in ((bed_y0 + 0.09, yc - 0.028), (yc + 0.028, bed_y1 - 0.09)):
     B(0.07, 0.49, y0, y1, 0.319, 0.429, linen_w, 0.05, True)
-for y in (bed_y0 + 0.09, bed_y1 - 0.09):
-    B(0, 0.10, y - 0.015, y + 0.015, 0.855, 0.875, smoked)
-    lantern(0.115, y, 0.865, 0.065, watts=5, k=2350)
 if VIEWS:  # above the cut line in the plan and isometric
     wall_print("After rain", "after-rain.png", (0.018, yc, 1.385), 1.10)
 
-# Floor-to-ceiling joinery confined to the desk bay; Bc sections it with the wall in the cutaway.
-panel_oak = M("desk_oak_vertical", (0.39, 0.26, 0.15), 0.60, noise=((0.55, 0.40, 0.25), (2, 45, 1.4), 0))
-Bc(0, 0.007, 6.615, 7.785, 0, H, smoked)
+# The face, top lip and batten tips share one plane so the desk can rise past the headboard.
+band_left, desk_left, band_right = bed_y0 - 0.10, 6.615, 7.785
+rail_z = 0.86
+panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51, 0.33), (2, 45, 1.4), 0))
+crossgrain = panel_oak.copy()
+crossgrain.name = "headboard_oak_horizontal"
+crossgrain.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (2, 1.4, 45)
+B(0, 0.004, band_left, band_right, 0.012, rail_z - 0.018, smoked)
+headboard = B(0.004, 0.016, band_left, band_right, 0.012, rail_z - 0.018, crossgrain, 0.0015)
+headboard.name = "Joinery | bed-to-desk oak band"
+B(0.010, 0.016, band_left, band_right, rail_z - 0.018, rail_z, crossgrain, 0.001)
+if NIGHT:  # concealed uplight stops at the plaster edge, not behind the monitor
+    B(0.001, 0.009, band_left + 0.018, desk_left - 0.018, rail_z - 0.018, rail_z - 0.016, glow).visible_camera = False
+
+Bc(0, 0.006, desk_left, band_right, rail_z - 0.018, H, smoked)
 for i in range(6):
-    y = 6.615 + i * 0.195
-    Bc(0.007, 0.019, y + 0.003, y + 0.192, 0, H, panel_oak, 0.001)
+    y = desk_left + i * 0.195
+    Bc(0.006, 0.009 if i == 0 else 0.016, y + 0.003, y + 0.192, rail_z + 0.004, H, panel_oak, 0.001)
+# Just the first board is reeded: a transition to the plain desk panels rather than a second feature wall.
+for i in range(5):
+    y = desk_left + 0.015 + i * 0.036
+    Bc(0.009, 0.016, y, y + 0.018, rail_z + 0.004, H, panel_oak, 0.001)
+for y in (bed_y0 + 0.09, bed_y1 - 0.09):
+    B(0.016, 0.085, y - 0.014, y + 0.014, 0.670, 0.690, smoked)
+    lantern(0.110, y, 0.680, 0.055, sz=1.3, watts=4, k=2350)
 desk = B(0.12, 0.82, 6.60, 7.80, 0.725, 0.75, walnut, 0.003)
 B(0.02, 0.12, 6.60, 7.80, 0.725, 0.75, white, 0.003)           # white cable/accessory strip
 B(0.047, 0.097, 7.00, 7.25, 0.75, 0.752, dark)                 # cable lid
@@ -879,6 +895,10 @@ aisle = (end_board.location.y - end_board.dimensions.y/2) - (wardrobe_plinth.loc
 desk_gap = (desk.location.y - desk.dimensions.y/2) - (end_board.location.y + end_board.dimensions.y/2)
 assert abs(aisle - (0.54 if BED == 140 else 0.34)) < 1e-4 and abs(desk_gap - 0.02) < 1e-4, (aisle, desk_gap)
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
+# Both sides of the desk junction must hit the same backrest, behind the desk's 20 mm rear setback.
+for y in (yc, desk.location.y):
+    hit, p, _, _, face, _ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((0.10, y, 0.79)), Vector((-1, 0, 0)))
+    assert hit and face == headboard and p.x < 0.020, (y, face)
 # A vertical ray beside the drain must find the basin floor, not the worktop or an uncut cabinet.
 hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((6.09, 0.30, 1.02)), Vector((0, 0, -1)))
 assert hit and abs(surface.z - 0.755) < 0.001, surface
@@ -992,6 +1012,7 @@ if VIEWS:
              "render_sofa": ((3.66, 6.55, 1.14), (7.23, 6.18, 0.82)),
              "render_living_length": ((3.95, 2.3, 1.55), (4.55, 7.8, 1.3)),   # the 5.9 m run, like the living-room photo
              "render_bedroom": ((3.21, 4.84, 1.03), (0.62, 6.16, 0.52)),
+             "render_bedroom_joinery": ((3.22, 5.71, 1.00), (0.02, 6.25, 0.75)),
              "render_bedroom_office": ((2.67, 6.27, 1.38), (0.20, 7.14, 1.32)),
              "render_dining": ((5.20, 7.12, 1.55), (6.02, 1.0, 1.12)),
              "render_kitchen": ((4.99, 3.03, 1.60), (6.55, 1.00, 1.39)),
@@ -1012,20 +1033,22 @@ for name, pose in shots.items():
             long_edge = 1200 if PREVIEW else 2400
             portrait = name == "render_dining"
             r.resolution_x, r.resolution_y = (long_edge*3//4, long_edge) if portrait else (long_edge, long_edge*2//3)
-            cam.data.lens = 38 if portrait else 18
+            if name == "render_bedroom_joinery":
+                r.resolution_y = long_edge
+            cam.data.lens = {"render_dining": 38, "render_bedroom_joinery": 22}.get(name, 18)
             if not NIGHT:
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + ".png")
-    if name == "render_kitchen" and not (PREVIEW or NIGHT) and BED == 140:
-        r.filepath = "//renders/two-tone-kitchen/render_kitchen.png"
+    if name == "render_bedroom_joinery" and not (PREVIEW or NIGHT) and BED == 140:
+        r.filepath = "//renders/bedroom-joinery/render_bedroom_joinery.png"
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")
         for area in bpy.context.screen.areas:
             if area.type == "VIEW_3D":
                 area.spaces.active.region_3d.view_perspective = "CAMERA"
                 area.spaces.active.shading.color_type = "TEXTURE"
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "two-tone-kitchen.blend"), relative_remap=False)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "bedroom-joinery.blend"), relative_remap=False)
     if WALK and os.path.exists(r.filepath):
         continue
     bpy.ops.render.render(write_still=True)
