@@ -1,4 +1,16 @@
-# After rain — a second wardrobe opposite the desk
+# After rain — 100 × 60 cm fitted bedroom desk
+
+![Previous and current bedroom plans at the same scale, with the smaller fitted desk shown at eye level](renders/compact-desk/overview.jpg)
+
+**[Updated bedroom plan](renders/compact-desk/render_bedroom_topdown.png)** · [Whole-apartment plan](renders/compact-desk/render_topdown.png) · [Day and night gallery](renders/compact-desk/gallery.html).
+
+The additional window-side wardrobe is gone. The legless walnut work surface is now **100 cm wide × 60 cm deep**, including the rear cable strip, at the same 75 cm height. It is cut to fit the narrower opening without side fillers. The adjacent clothes bay gets the reclaimed width, and all six shirt cubbies remain above the desk. The 34″ screen uses the existing wall arm in a more folded position; the Mac mini and input devices are still full size.
+
+The desk projects 4 cm beyond the main wardrobe instead of 24 cm. In the illustrated working position, the nearest chair-to-bed distance is about 58 cm (previously 49 cm). With the chair tucked in, the nearest desk corner is about 83 cm from the bed (previously 60.5 cm). These are modeled furniture-to-furniture distances, not a clear width around an occupant. The 160 × 200 cm bed, round dining table and living room have not moved.
+
+Run `--compact-desk --top` for both plans or `--compact-desk --pov` for the standing views. Add `--off-duty --only=01_` or `--night --only=01_` to the standing command for the closed or evening view. The daytime standing run saves `compact-desk.blend`; images go to `renders/compact-desk/`.
+
+## Previous option: second wardrobe opposite the desk
 
 ![Bedroom plan, closed wardrobe and open hanging bay](renders/window-wardrobe/overview.jpg)
 
