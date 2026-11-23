@@ -7,6 +7,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --pov      (standing views throughout, --eye-height=1.75 above each finished floor)
       add --living-office to --pov, --top or the isometric for the two-seat dining / living-room desk option
       add --wardrobe-office instead for a desk in the bedroom built-in; --off-duty parks the chair and lowers the screen
+      use --fitted-office for the legless walnut top, wall-arm monitor and folded-clothes shelves in the same niche
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
@@ -22,7 +23,8 @@ PREVIEW = "--preview" in sys.argv
 TOP = "--top" in sys.argv
 WALK = "--walk" in sys.argv
 LIVING_OFFICE = "--living-office" in sys.argv
-WARDROBE_OFFICE = "--wardrobe-office" in sys.argv
+FITTED_OFFICE = "--fitted-office" in sys.argv
+WARDROBE_OFFICE = "--wardrobe-office" in sys.argv or FITTED_OFFICE
 OFF_DUTY = "--off-duty" in sys.argv
 OFFICE_STUDY = LIVING_OFFICE or WARDROBE_OFFICE
 if LIVING_OFFICE and WARDROBE_OFFICE:
@@ -48,7 +50,7 @@ if POV:
     if eye_height != 1.75:
         SUF += f"_eye{eye_height:g}m"
 OUT = os.path.dirname(os.path.abspath(__file__))
-layout_dir = "wardrobe-office" if WARDROBE_OFFICE else "living-office" if LIVING_OFFICE else "standing-pov" if POV else "bed-opposite-wall"
+layout_dir = "fitted-office" if FITTED_OFFICE else "wardrobe-office" if WARDROBE_OFFICE else "living-office" if LIVING_OFFICE else "standing-pov" if POV else "bed-opposite-wall"
 REN = os.path.join(OUT, "renders", layout_dir)
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
@@ -484,7 +486,7 @@ def mirra2(x, y, rz):  # Herman Miller Mirra 2, graphite, TriFlex back; faces lo
     return chair
 
 
-def ultrawide(x, y, rz):  # ASUS ROG Swift OLED PG34WCDN: 34" 21:9, 1800R, 81.3 x 37.3 cm, tripod stand; faces local -X
+def ultrawide(x, y, rz, on_stand=True):  # ASUS PG34WCDN, 81.3 x 37.3 cm, R1800; faces local -X
     group(x, y, rz)
     for w, z0, z1, dx, mat in ((0.8128, 0.865, 1.238, 0.0, graphite), (0.797, 0.887, 1.23, -0.001, screen)):
         bm, n, vs = bmesh.new(), 24, []
@@ -500,14 +502,73 @@ def ultrawide(x, y, rz):  # ASUS ROG Swift OLED PG34WCDN: 34" 21:9, 1800R, 81.3 
         if mat is graphite:                                        # 9 mm panel, grown backwards (normals face +X)
             sm = o.modifiers.new("solid", "SOLIDIFY")
             sm.thickness, sm.offset = 0.009, 1
-    B(0.0, 0.05, -0.2, 0.2, 0.92, 1.17, graphite, 0.02)            # rear electronics housing
-    B(0.045, 0.095, -0.035, 0.035, 0.765, 1.07, graphite, 0.01)    # height-adjustable neck
-    B(0.03, 0.11, -0.045, 0.045, 0.75, 0.785, graphite, 0.01)      # hub
-    for ex, ey in ((-0.12, 0.27), (-0.12, -0.27), (0.15, 0.0)):    # tripod feet, 27.6 cm deep overall
-        dx, L = ex - 0.07, math.hypot(ex - 0.07, ey)
-        B(0.07 + dx / 2 - L / 2, 0.07 + dx / 2 + L / 2, ey / 2 - 0.012, ey / 2 + 0.012, 0.75, 0.768, graphite, 0.005,
-          rot=(0, 0, math.atan2(ey, dx)))
+    B(0.0, 0.05 if on_stand else 0.062, -0.2, 0.2, 0.92, 1.17, graphite, 0.02)
+    if on_stand:
+        B(0.045, 0.095, -0.035, 0.035, 0.765, 1.07, graphite, 0.01)
+        B(0.03, 0.11, -0.045, 0.045, 0.75, 0.785, graphite, 0.01)
+        for ex, ey in ((-0.12, 0.27), (-0.12, -0.27), (0.15, 0.0)):
+            dx, L = ex - 0.07, math.hypot(ex - 0.07, ey)
+            B(0.07 + dx / 2 - L / 2, 0.07 + dx / 2 + L / 2, ey / 2 - 0.012, ey / 2 + 0.012, 0.75, 0.768, graphite, 0.005,
+              rot=(0, 0, math.atan2(ey, dx)))
     ungroup()
+
+
+def monitor_arm():
+    """Local X points out of the cabinet. The rear of the display housing sits at X=.213."""
+    group(0, 0)
+    PARENT.name = "Wall arm | fixed to backing through oak"
+    B(-0.090, -0.025, -0.01, 0.30, 0.95, 1.42, oak).name = "Concealed wall backing | verify substrate"
+    B(-0.027, 0.018, 0.085, 0.195, 1.00, 1.37, graphite, 0.003)
+    B(0.016, 0.043, 0.08, 0.20, 0.99, 1.38, graphite, 0.007)
+    B(0.042, 0.055, 0.121, 0.159, 1.012, 1.358, black, 0.003)
+    B(0.050, 0.097, 0.099, 0.181, 1.027, 1.128, graphite, 0.008)
+    joints = [Vector(v) for v in ((0.09, 0.14, 1.08), (0.178, 0.342, 1.08), (0.188, 0.60, 1.15))]
+    for a, b in zip(joints, joints[1:]):
+        v, mid = b-a, (a+b)/2
+        link = B(mid.x-v.length/2, mid.x+v.length/2, mid.y-0.018, mid.y+0.018, mid.z-0.020, mid.z+0.020, graphite, 0.008)
+        link.rotation_euler = v.to_track_quat("X", "Z").to_euler()
+    for p in joints:
+        CYL(p.x, p.y, p.z-0.030, p.z+0.030, 0.027, black)
+        CYL(p.x, p.y, p.z+0.030, p.z+0.033, 0.015, alu)
+    B(0.184, 0.204, 0.576, 0.624, 1.124, 1.176, graphite, 0.004)
+    B(0.202, 0.213, 0.538, 0.662, 1.088, 1.212, graphite, 0.003).name = "VESA plate | 100 x 100"
+    for y in (0.55, 0.65):
+        for z in (1.10, 1.20):
+            CYL(0.201, y, z-0.0025, z+0.0025, 0.0045, black, seg=12).rotation_euler.y = math.pi/2
+    ungroup()
+
+
+def shirt_shelves():
+    """Three columns behind the existing blind. The two shelves sit below the original overhead cupboards."""
+    bottom, middle, front, depth = 1.61, 1.84, 4.48, 0.36
+    B(0.02, 1.26, front-depth-0.012, front-depth, bottom, 2.10, niche_oak, 0.001)
+    for z in (bottom, middle):
+        B(0.02, 1.26, front-depth-0.012, front, z, z+0.020, oak, 0.003).name = "Shirt shelf | oak"
+    div = 0.018
+    width = (1.24-2*div)/3
+    for k in range(3):
+        x0 = 0.02+k*(width+div)
+        if k:
+            for z0, z1 in ((bottom+0.020, middle), (middle+0.020, 2.10)):
+                B(x0-div, x0, front-depth, front, z0, z1, oak, 0.002)
+        cx, cy = x0+width/2, front-0.169
+        pal = ((linen_w, linen, linen_w), (indigo, denim, fabric), (sage, linen, sage))[k]
+        for j in range((5, 4, 5)[k]):
+            top = bottom+0.020+j*0.026
+            dx = (0, 0.003, -0.003)[j%3]
+            mat = pal[j%3]
+            tee = B(cx-0.142+dx, cx+0.142+dx, cy-0.145, cy+0.142, top, top+0.026, mat, 0.009)
+            tee.name = "Folded tee | jersey"
+            B(cx-0.121+dx, cx+0.121+dx, cy+0.139, cy+0.144, top+0.007, top+0.010, mat, 0.001)
+        # A low-sided lift-out box has four actual sides, a floor and a front loop within reach.
+        z, half = middle+0.020, 0.174
+        for a in ((cx-half, cx+half, cy-0.150, cy+0.150, z, z+0.008),
+                  (cx-half, cx-half+0.008, cy-0.15, cy+0.15, z+0.008, z+0.160),
+                  (cx+half-0.008, cx+half, cy-0.15, cy+0.15, z+0.008, z+0.160),
+                  (cx-half+0.008, cx+half-0.008, cy-0.15, cy-0.142, z+0.008, z+0.160),
+                  (cx-half+0.008, cx+half-0.008, cy+0.142, cy+0.150, z+0.008, z+0.147)):
+            B(*a, linen, 0.003)
+        B(cx-0.014, cx+0.014, cy+0.150, cy+0.158, z+0.093, z+0.146, smoked, 0.003)
 
 
 # ---------- shell ----------
@@ -981,14 +1042,15 @@ if WARDROBE_OFFICE:
     Bc(0.034, 1.246, 4.540, 4.543, blind_hem+0.012, 2.035, shade_mat)
     Bc(0.03, 1.250, 4.534, 4.551, blind_hem, blind_hem+0.014, smoked, 0.003)
     if not OFF_DUTY:
-        Bc(0.085, 1.195, 4.455, 4.469, 2.097, 2.100, glow)
+        light_z = 1.61 if FITTED_OFFICE else 2.10
+        Bc(0.085, 1.195, 4.455, 4.469, light_z-0.003, light_z, glow)
         if VIEWS:
             wash = bpy.data.lights.new("Desk niche | recessed strip", "AREA")
             wash.shape, wash.size, wash.size_y = "RECTANGLE", 1.11, 0.014
             wash.energy, wash.use_temperature, wash.temperature = 7, True, 3200
             fixture = bpy.data.objects.new(wash.name, wash)
             scene.collection.objects.link(fixture)
-            fixture.location, fixture.rotation_euler.x = (0.64, 4.462, 2.093), -0.22
+            fixture.location, fixture.rotation_euler.x = (0.64, 4.462, light_z-0.007), -0.22
     Bc(1.77, 1.79, 4.02, 4.53, 0.06, 2.10, oak)
     Bc(1.79, 2.28, 4.022, 4.515, 0.26, 0.28, oak)
     rails = ((1.28, 1.77), (1.79, 2.28))
@@ -1041,6 +1103,8 @@ if WARDROBE_OFFICE:
     niche_oak = panel_oak.copy()
     niche_oak.name = "Niche | vertical oak on return wall"
     niche_oak.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (45, 2, 1.4)
+if FITTED_OFFICE and VIEWS:
+    shirt_shelves()
 
 
 def panel_bay(start, count, build=Bc, wood=panel_oak):
@@ -1109,16 +1173,30 @@ desk_anchor.name = "Office | wardrobe niche" if WARDROBE_OFFICE else "Office | b
 panel_bay(0.015, 6, B if LIVING_OFFICE else Bc, niche_oak)       # north wall is full height even in the cutaway
 desk = B(0.12, 0.82, 0, 1.20, 0.725, 0.75, walnut, 0.003)
 desk.name = "MITTZON | worktop"
-B(0.02, 0.12, 0, 1.20, 0.725, 0.75, white, 0.003)               # white cable/accessory strip
+B(0.02, 0.12, 0, 1.20, 0.725, 0.75, walnut if FITTED_OFFICE else white, 0.003).name = "Desk | rear cable strip"
 B(0.047, 0.097, 0.40, 0.65, 0.75, 0.752, dark)                 # cable lid
 B(0.04, 0.10, 0.76, 1.00, 0.744, 0.751, felt)                  # pen tray
-for ly in (0.07, 1.13):                                        # height-adjustable T-legs
-    B(0.08, 0.78, ly - 0.03, ly + 0.03, 0, 0.035, white, 0.006)
-    B(0.30, 0.36, ly - 0.025, ly + 0.025, 0.035, 0.45, white, 0.004)
-    B(0.305, 0.355, ly - 0.02, ly + 0.02, 0.45, 0.69, white, 0.004)
-    B(0.08, 0.76, ly - 0.022, ly + 0.022, 0.69, 0.725, white, 0.004)
-B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)                 # underframe beam
-B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)             # cable basket
+if FITTED_OFFICE:
+    # Scribe just the recessed portion: the original 120 cm front edge stays intact.
+    for lo, hi in ((-0.02, 0), (1.20, 1.22)):
+        B(0.02, 0.58, lo, hi, 0.725, 0.75, walnut, 0.001).name = "Scribed walnut return"
+    for lo, hi in ((-0.02, 0.061), (1.139, 1.22)):
+        B(0.02, 0.58, lo, hi, 0.668, 0.696, smoked, 0.002).name = "Carcass | side ledger"
+    B(0.014, 0.045, 0.024, 1.176, 0.692, 0.725, smoked, 0.002).name = "Carcass | rear ledger"
+    for ly in (0.036, 1.164):
+        B(0.045, 0.795, ly-0.015, ly+0.015, 0.696, 0.725, graphite, 0.002).name = "Top | inset steel bearer"
+    B(0.742, 0.772, 0.051, 1.149, 0.696, 0.725, graphite, 0.002).name = "Top | recessed front rail"
+    B(0.045, 0.14, 0.41, 0.83, 0.641, 0.681, graphite, 0.004).name = "Rear cable trough"
+    for ly in (0.418, 0.816):
+        B(0.027, 0.059, ly-0.007, ly+0.007, 0.679, 0.695, graphite, 0.001)
+else:
+    for ly in (0.07, 1.13):                                    # height-adjustable T-legs
+        B(0.08, 0.78, ly - 0.03, ly + 0.03, 0, 0.035, white, 0.006)
+        B(0.30, 0.36, ly - 0.025, ly + 0.025, 0.035, 0.45, white, 0.004)
+        B(0.305, 0.355, ly - 0.02, ly + 0.02, 0.45, 0.69, white, 0.004)
+        B(0.08, 0.76, ly - 0.022, ly + 0.022, 0.69, 0.725, white, 0.004)
+    B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)
+    B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)
 B(0.13, 0.26, 1.04, 1.17, 0.75, 0.80, alu, 0.01)               # Mac mini
 offset = 0.14 if WARDROBE_OFFICE else 0                          # keep the working position towards the wall, away from the bed corner
 if WARDROBE_OFFICE:
@@ -1135,12 +1213,18 @@ if POV:
             B(x, x+0.017, y, y+width*0.021-0.003, 0.766, 0.768, white, 0.002)
             y += width*0.021
 B(0.56, 0.70, 0.82, 0.96, 0.753, 0.758, white, 0.002)          # trackpad
-ultrawide(0.30, 0.60, math.pi)
+if FITTED_OFFICE:
+    monitor_arm()
+    group(-0.025, 0)
+    PARENT.location.z, PARENT.name = 0.10, "Display | arm-mounted panel and light bar"
+ultrawide(0.30, 0.60, math.pi, on_stand=not FITTED_OFFICE)
 # light bar on the screen's top edge (curved-screen kind): asymmetric beam onto the desk, so no glare on the gloss
 B(0.30, 0.33, 0.35, 0.85, 1.245, 1.27, graphite, 0.008)
 B(0.27, 0.31, 0.57, 0.63, 1.20, 1.25, graphite, 0.005)         # clip + counterweight behind the panel
 if NIGHT and not OFF_DUTY:
     light((0.335, 0.60, 1.24), "SPOT", 10, 2700, 0.01, aim=(0.65, 0.60, 0.75), cone=70)
+if FITTED_OFFICE:
+    ungroup()
 if WARDROBE_OFFICE:
     ungroup()
     if OFF_DUTY:
@@ -1182,10 +1266,19 @@ else:
     assert min(p.y for p in chair_pts) > bed_end + 0.08
 # ponytail: sample both bays just below the ceiling (or cut plane); matching ribs alone don't prove full height.
 dg = bpy.context.evaluated_depsgraph_get()
+if FITTED_OFFICE:
+    for ly in (0.07, 1.13):
+        here = desk_anchor.matrix_world @ Vector((0.33, ly, 0.664))
+        hit, p, *_ = scene.ray_cast(dg, here, Vector((0, 0, -1)))
+        assert hit and abs(p.z - 0.002) < 0.001, "Floor under the former T-legs must remain clear"
+    if VIEWS:
+        screen_group = bpy.data.objects["Display | arm-mounted panel and light bar"]
+        bounds = [o.matrix_world @ Vector(v) for o in screen_group.children_recursive if o.type == "MESH" for v in o.bound_box]
+        assert max(p.y for p in bounds) < 4.534 and max(p.z for p in bounds) < 1.61
 for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch, 0.016)):
     for anchor, start in ((head_anchor, head_start), (desk_anchor, 0.015)):
         matrix = anchor.matrix_world
-        h = min(C-0.01, 1.85) if WARDROBE_OFFICE and anchor == desk_anchor else C-0.01
+        h = min(C-0.01, 1.47 if FITTED_OFFICE else 1.85) if WARDROBE_OFFICE and anchor == desk_anchor else C-0.01
         hit, p, _, _, face, _ = scene.ray_cast(dg, matrix @ Vector((0.04, start+offset, h)), matrix.to_3x3() @ Vector((-1, 0, 0)))
         wood = niche_oak if anchor == desk_anchor else panel_oak
         assert hit and abs((matrix.inverted() @ p).x-depth) < 1e-4 and face.active_material == (smoked if offset == pitch else wood)
@@ -1384,6 +1477,8 @@ if VIEWS:
                 ("03_bedroom", (0.40, 5.96), (2.79, 6.21, 0.95)),
                 ("04_living", (4.20, 7.31), (6.99, 4.07, 1.02)),
             )
+            if FITTED_OFFICE:
+                poses = (*poses[:2], ("03_arm_detail", (1.86, 5.19), (0.63, 4.32, 1.15)))
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
             z = None

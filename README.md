@@ -1,4 +1,14 @@
-# After rain — wardrobe office
+# After rain — fitted wardrobe desk
+
+![Integrated wardrobe desk, with the original and revised versions from the same angle](renders/fitted-office/overview.jpg)
+
+**[Open the fitted-office gallery](renders/fitted-office/gallery.html)** · [Wall-arm detail](renders/fitted-office/03_arm_detail.jpg) · [Blind down](renders/fitted-office/01_wardrobe_office_off_duty.jpg).
+
+The 120 × 80 cm walnut work surface is fixed to the wardrobe at 75 cm, with side and rear supports and no floor legs. The screen hangs from a wall arm, leaving the space below it usable. Six shallow cubbies above the monitor take folded shirts and lift-out boxes without sacrificing hanging space. Both the shelves and screen fit behind the woven blind in the illustrated position. Bed, chair and living-room furniture stay where they were.
+
+Use `--fitted-office --pov` for the working views; add `--off-duty --only=01_` for the closed elevation or `--night --only=01_` for evening lighting. Files go to `renders/fitted-office/`; the default daytime run saves `fitted-office.blend`. This is a fixed-height joinery concept, not a load-rated installation drawing.
+
+## Previous option: wardrobe office with freestanding desk
 
 ![The open and screened wardrobe office beside the bed](renders/wardrobe-office/overview.jpg)
 
