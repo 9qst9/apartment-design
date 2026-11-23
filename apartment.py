@@ -8,6 +8,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       add --living-office to --pov, --top or the isometric for the two-seat dining / living-room desk option
       add --wardrobe-office instead for a desk in the bedroom built-in; --off-duty parks the chair and lowers the screen
       use --fitted-office for the legless walnut top, wall-arm monitor and folded-clothes shelves in the same niche
+      use --window-wardrobe to add a hanging cabinet opposite the fitted desk; --wardrobe-open shows its doors open
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
@@ -23,7 +24,11 @@ PREVIEW = "--preview" in sys.argv
 TOP = "--top" in sys.argv
 WALK = "--walk" in sys.argv
 LIVING_OFFICE = "--living-office" in sys.argv
-FITTED_OFFICE = "--fitted-office" in sys.argv
+WINDOW_WARDROBE = "--window-wardrobe" in sys.argv
+WARDROBE_OPEN = "--wardrobe-open" in sys.argv
+if WARDROBE_OPEN and not WINDOW_WARDROBE:
+    raise ValueError("--wardrobe-open belongs to the window-wardrobe option")
+FITTED_OFFICE = "--fitted-office" in sys.argv or WINDOW_WARDROBE
 WARDROBE_OFFICE = "--wardrobe-office" in sys.argv or FITTED_OFFICE
 OFF_DUTY = "--off-duty" in sys.argv
 OFFICE_STUDY = LIVING_OFFICE or WARDROBE_OFFICE
@@ -42,7 +47,7 @@ OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" i
 BED = int(OPT.get("bed", 160))
 if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
-SUF = (f"_bed{BED}" if BED != 160 else "") + ("_off_duty" if OFF_DUTY else "") + ("_night" if NIGHT else "")
+SUF = (f"_bed{BED}" if BED != 160 else "") + ("_open" if WARDROBE_OPEN else "") + ("_off_duty" if OFF_DUTY else "") + ("_night" if NIGHT else "")
 if POV:
     eye_height = float(OPT.get("eye-height", 1.75))
     if not 0.65 <= eye_height <= 2.20:
@@ -51,6 +56,8 @@ if POV:
         SUF += f"_eye{eye_height:g}m"
 OUT = os.path.dirname(os.path.abspath(__file__))
 layout_dir = "fitted-office" if FITTED_OFFICE else "wardrobe-office" if WARDROBE_OFFICE else "living-office" if LIVING_OFFICE else "standing-pov" if POV else "bed-opposite-wall"
+if WINDOW_WARDROBE:
+    layout_dir = "window-wardrobe"
 REN = os.path.join(OUT, "renders", layout_dir)
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
@@ -569,6 +576,91 @@ def shirt_shelves():
                   (cx-half+0.008, cx+half-0.008, cy+0.142, cy+0.150, z+0.008, z+0.147)):
             B(*a, linen, 0.003)
         B(cx-0.014, cx+0.014, cy+0.150, cy+0.158, z+0.093, z+0.146, smoked, 0.003)
+
+
+def window_wardrobe():
+    group(0.025, 7.19)
+    cabinet = PARENT
+    cabinet.name = "Window wardrobe | 60 x 60"
+    chalk = M("Wardrobe | warm chalk lacquer", (0.74, 0.72, 0.66), 0.70)
+    B(0.012, 0.588, 0.058, 0.589, 0.002, 0.076, smoked, 0.002)
+    for a, b in ((0, 0.018), (0.582, 0.60)):
+        Bc(a, b, 0.021, 0.60, 0.076, H, chalk, 0.002)
+    Bc(0.018, 0.582, 0.584, 0.60, 0.076, H, oak)
+    for z in (0.076, 0.302, 2.10, 2.48, H-0.020):
+        Bc(0.018, 0.582, 0.022, 0.584, z, z+0.020, oak, 0.002)
+    B(0.073, 0.361, 0.072, 0.427, 0.096, 0.240, linen, 0.008)
+    B(0.184, 0.249, 0.068, 0.073, 0.184, 0.204, smoked, 0.003)
+    if VIEWS:
+        for j, mat in enumerate((linen_w, linen, sage)):
+            B(0.069+j%2*0.008, 0.526, 0.065+j%2*0.008, 0.473, 2.120+j*0.050, 2.170+j*0.050, mat, 0.016)
+
+    group(0.006, 0.020, -math.pi/2 if WARDROBE_OPEN else 0)
+    hinge = PARENT
+    hinge.name = "Window wardrobe | wall-side hinges"
+    Bc(0, 0.590, -0.020, -0.010, 2.104, H-0.016, chalk, 0.002)
+    Bc(0, 0.590, -0.010, -0.001, 2.104, H-0.016, oak, 0.001)
+    Bc(0, 0.590, -0.010, -0.001, 0.080, 2.097, oak, 0.001)
+    # A finger notch reveals the oak edge; no projecting knob to foul the side wall at 90 degrees.
+    for z0, z1, edge in ((0.080, 0.94, 0.590), (0.94, 1.10, 0.565), (1.10, 2.097, 0.590)):
+        Bc(0, edge, -0.020, -0.010, z0, z1, chalk, 0.001)
+    if VIEWS:
+        for z in (0.24, 0.94, 1.93, 2.23, 2.69):
+            B(0, 0.041, -0.001, 0.002, z-0.025, z+0.025, graphite, 0.002)
+            CYL(0.002, 0.002, z-0.027, z+0.027, 0.004, graphite, seg=12)
+    ungroup()
+
+    if VIEWS:
+        bar = CYL(0.30, 0.307, 1.84-0.282, 1.84+0.282, 0.012, graphite)
+        bar.rotation_euler.y, bar.name = math.pi/2, "Window wardrobe | 56.4 cm rail"
+    for i, (hem, mat) in enumerate(((0.54, linen), (0.74, indigo), (0.90, linen_w), (0.62, sage),
+                                    (0.84, denim), (0.99, linen_w), (0.52, fabric))):
+        x = 0.072 + i*0.076
+        if VIEWS:
+            hook = bpy.data.curves.new("Hanger hook", "CURVE")
+            hook.dimensions, hook.bevel_depth, hook.bevel_resolution = "3D", 0.002, 2
+            coords = ((x, 0.307, 1.767), (x, 0.307, 1.802), (x, 0.327, 1.830),
+                      (x, 0.319, 1.851), (x, 0.302, 1.854), (x, 0.292, 1.842))
+            line = hook.splines.new("BEZIER")
+            line.bezier_points.add(len(coords)-1)
+            for p, co in zip(line.bezier_points, coords):
+                p.co = co
+                p.handle_left_type = p.handle_right_type = "AUTO"
+            h = bpy.data.objects.new("Hanger", hook)
+            scene.collection.objects.link(h)
+            h.parent = cabinet
+            hook.materials.append(alu)
+        if hem >= C:
+            continue
+        profile = [(hem, 0.031, 0.208), (1.35, 0.022, 0.190), (1.57, 0.031, 0.224),
+                   (1.69, 0.030, 0.195), (1.772, 0.017, 0.045)]
+        if not VIEWS:
+            t = (C-hem)/(1.35-hem)
+            profile = [profile[0], (C, 0.031-t*0.009, 0.208-t*0.018)]
+        n = 24
+        angles = [j*math.tau/n for j in range(n)]
+        verts = [(x+rx*math.cos(a)*(1+0.13*math.cos(6*a+i)), 0.307+ry*math.sin(a),
+                  z + (0.012*math.sin(3*a+i) if z == hem else 0)) for z, rx, ry in profile for a in angles]
+        faces = [tuple(reversed(range(n))), tuple(range(len(verts)-n, len(verts)))]
+        faces.extend((k+j, k+(j+1)%n, k+n+(j+1)%n, k+n+j) for k in range(0,len(verts)-n,n) for j in range(n))
+        if VIEWS:
+            for side in (-1, 1):
+                base = len(verts)
+                for z, dx, dy, rx, ry in ((1.12+0.024*(i%3), 0.018, 0.219, 0.019, 0.028),
+                                          (1.34, 0.015, 0.218, 0.025, 0.041),
+                                          (1.57, 0.002, 0.199, 0.032, 0.05),
+                                          (1.70, 0.0, 0.154, 0.026, 0.041)):
+                    verts.extend((x+dx+rx*math.cos(a), 0.307+side*dy+ry*math.sin(a), z+0.009*math.sin(a)) for a in angles)
+                faces.extend((k+j, k+(j+1)%n, k+n+(j+1)%n, k+n+j) for k in range(base, len(verts)-n, n) for j in range(n))
+                faces.extend((tuple(reversed(range(base,base+n))), tuple(range(len(verts)-n,len(verts)))))
+        me = bpy.data.meshes.new("Hanging garment")
+        me.from_pydata(verts, [], faces)
+        obj(me, mat, (0, 0, 0), smooth=True)
+    if VIEWS and WARDROBE_OPEN:
+        B(0.04, 0.56, 0.048, 0.062, 2.097, 2.10, glow, 0.002)
+        light((0.30, 0.065, 2.075), "SPOT", 8, 3200, 0.065, aim=(0.30, 0.32, 0.98), cone=90)
+    ungroup()
+    return cabinet, hinge
 
 
 # ---------- shell ----------
@@ -1105,6 +1197,8 @@ if WARDROBE_OFFICE:
     niche_oak.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (45, 2, 1.4)
 if FITTED_OFFICE and VIEWS:
     shirt_shelves()
+if WINDOW_WARDROBE:
+    window_cabinet, window_hinge = window_wardrobe()
 
 
 def panel_bay(start, count, build=Bc, wood=panel_oak):
@@ -1275,6 +1369,15 @@ if FITTED_OFFICE:
         screen_group = bpy.data.objects["Display | arm-mounted panel and light bar"]
         bounds = [o.matrix_world @ Vector(v) for o in screen_group.children_recursive if o.type == "MESH" for v in o.bound_box]
         assert max(p.y for p in bounds) < 4.534 and max(p.z for p in bounds) < 1.61
+if WINDOW_WARDROBE:
+    for angle in range(0, 91, 5):
+        window_hinge.rotation_euler.z = -math.radians(angle)
+        bpy.context.view_layer.update()
+        pts = [o.matrix_world @ Vector(v) for o in window_cabinet.children_recursive if o.type == "MESH" for v in o.bound_box]
+        assert min(p.x for p in pts) > 0 and max(p.x for p in pts) < 0.83-0.20     # side wall and window reveal
+        assert foot-max(p.x for p in pts) > 0.60 and min(p.y for p in pts)-max(p.y for p in chair_pts) > 1.15
+    window_hinge.rotation_euler.z = -math.pi/2 if WARDROBE_OPEN else 0
+    bpy.context.view_layer.update()
 for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch, 0.016)):
     for anchor, start in ((head_anchor, head_start), (desk_anchor, 0.015)):
         matrix = anchor.matrix_world
@@ -1417,6 +1520,8 @@ scene.view_settings.look = "AgX - Medium High Contrast"
 r.image_settings.file_format = "PNG"
 r.use_stamp_filename = False  # keep the .blend path (and the user's home folder) out of the PNG metadata
 shots = {"render_topdown" if TOP else "render_isometric": None}
+if WINDOW_WARDROBE and TOP:
+    shots["render_bedroom_topdown"] = None
 if VIEWS:
     scene.view_settings.exposure = 1.0
     r.resolution_y = r.resolution_x * 2 // 3
@@ -1479,6 +1584,9 @@ if VIEWS:
             )
             if FITTED_OFFICE:
                 poses = (*poses[:2], ("03_arm_detail", (1.86, 5.19), (0.63, 4.32, 1.15)))
+            if WINDOW_WARDROBE:
+                poses = (("01_window_wardrobe", (2.85, 4.75), (0.77, 7.38, 1.29)),
+                         ("02_hanging_bay", (0.97, 5.78), (0.37, 7.40, 1.35)))
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
             z = None
@@ -1509,10 +1617,14 @@ if VIEWS:
 if "only" in OPT:  # e.g. --only=bedroom renders render_bedroom + render_bedroom_office
     shots = {k: v for k, v in shots.items() if any(s in k for s in OPT["only"].split(","))}
 for name, pose in shots.items():
+    if name == "render_bedroom_topdown":
+        cam.location.x, cam.location.y, cam.data.ortho_scale = 1.565, 5.98, 4.42
+        r.resolution_x, r.resolution_y = (750, 860) if PREVIEW else (1500, 1720)
     if POV:
         scene.frame_set(pov_frames[name])
         if WARDROBE_OFFICE:                                     # same horizontal field; include upper cupboards and chair feet
-            width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4)}.get(name, (3, 2))
+            width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4),
+                             "01_window_wardrobe": (1, 1), "02_hanging_bay": (4, 5)}.get(name, (3, 2))
             r.resolution_y = r.resolution_x * height // width
     elif pose:
         cam.location = pose[0]
@@ -1528,7 +1640,7 @@ for name, pose in shots.items():
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
-    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office") and not PREVIEW and not SUF:
+    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe") and not PREVIEW and not SUF:
         r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")

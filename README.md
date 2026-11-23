@@ -1,4 +1,14 @@
-# After rain — fitted wardrobe desk
+# After rain — a second wardrobe opposite the desk
+
+![Bedroom plan, closed wardrobe and open hanging bay](renders/window-wardrobe/overview.jpg)
+
+**[New wardrobe gallery](renders/window-wardrobe/gallery.html)** · [Bedroom from above](renders/window-wardrobe/render_bedroom_topdown.png) · [Doors open](renders/window-wardrobe/render_bedroom_topdown_open.png).
+
+A 60 × 60 cm, ceiling-height cabinet faces the fitted desk from the solid pier beside the west window. Chalk-coloured fronts open against the side wall; inside are a 56.4 cm rail, a low shelf and two upper compartments. The cabinet stops 20.5 cm before the window opening. The turn from its closed corner to the bed platform is about 62 cm; the existing tighter spot beside the working chair remains separate. The 160 cm bed, desk wall, first wardrobe and living room are unchanged. Confirm the sash swing and blind controls on site before ordering.
+
+Use `--window-wardrobe --top` for the whole-apartment and bedroom plans, or `--window-wardrobe --pov` for the standing views. Add `--wardrobe-open` to open the two leaves against the wall. Outputs go to `renders/window-wardrobe/`; the default daytime standing view saves `window-wardrobe.blend`.
+
+## Previous option: fitted wardrobe desk with no window-side cabinet
 
 ![Integrated wardrobe desk, with the original and revised versions from the same angle](renders/fitted-office/overview.jpg)
 
