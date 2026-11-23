@@ -1,4 +1,14 @@
-# After rain — opposite-wall bedroom
+# After rain — living-room office study
+
+![Living-room office between the corner sofa and the fridge](renders/living-office/01_living_office.jpg)
+
+**[Open the comparison gallery](renders/living-office/gallery.html)** · [Overview](renders/living-office/overview.jpg) · [Furniture plan](renders/living-office/render_topdown.png) · [Isometric cutaway](renders/living-office/render_isometric.png).
+
+The 120 × 80 cm MITTZON, ultrawide, Mac mini, Mirra and full-height oak bay move to the sofa wall. The dining table stays in place with two opposite chairs; the route to the terrace stays on the TV side. The floor lamp moves to the former bedroom office corner. Sliding the 160 cm bed and its headwall 18.5 cm toward the window leaves 72.5 cm to both the wardrobe and the radiator, and 123.5 cm at the foot. These are clearances in the model.
+
+Add `--living-office` to `--pov`, `--top` or the default isometric command below to reproduce this option. Its images go to `renders/living-office/` and its default daytime standing views save `living-office.blend`. Omitting the flag keeps the bedroom office and its existing outputs.
+
+## Previous option: opposite-wall bedroom with window desk
 
 ![Low 160 cm bed with the frameless landscape on a ceiling-height oak headwall](renders/bed-opposite-wall/render_bedroom_joinery.png)
 
