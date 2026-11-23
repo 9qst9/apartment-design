@@ -834,28 +834,27 @@ for y0, y1 in ((bed_y0 + 0.09, yc - 0.028), (yc + 0.028, bed_y1 - 0.09)):
 if VIEWS:  # above the cut line in the plan and isometric
     wall_print("After rain", "after-rain.png", (0.018, yc, 1.385), 1.10)
 
-# The face, top lip and batten tips share one plane so the desk can rise past the headboard.
-band_left, desk_left, band_right = bed_y0 - 0.10, 6.615, 7.785
-rail_z = 0.86
+# Set out one board grid from the step. Use whole boards beyond the bed, including for the 160.
+desk_left, pitch, low_top = 6.615, 0.195, 0.86
+low_count = math.ceil((desk_left - bed_y0) / pitch)
+band_left = desk_left - low_count * pitch
 panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51, 0.33), (2, 45, 1.4), 0))
-crossgrain = panel_oak.copy()
-crossgrain.name = "headboard_oak_horizontal"
-crossgrain.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (2, 1.4, 45)
-B(0, 0.004, band_left, band_right, 0.012, rail_z - 0.018, smoked)
-headboard = B(0.004, 0.016, band_left, band_right, 0.012, rail_z - 0.018, crossgrain, 0.0015)
-headboard.name = "Joinery | bed-to-desk oak band"
-B(0.010, 0.016, band_left, band_right, rail_z - 0.018, rail_z, crossgrain, 0.001)
+nodes = panel_oak.node_tree.nodes                                # register the grain to the wall, not each board's centre
+panel_oak.node_tree.links.new(nodes.new("ShaderNodeNewGeometry").outputs["Position"], nodes["Mapping"].inputs["Vector"])
+Bc(0, 0.008, band_left, desk_left, 0, low_top - 0.018, smoked)
+B(0.0065, 0.008, band_left, desk_left, low_top - 0.018, low_top, smoked)  # shield the LED at the open joints
+Bc(0, 0.008, desk_left, desk_left + 6*pitch, 0, H, smoked)
+for i in range(-low_count, 6):
+    y = desk_left + i * pitch
+    top = low_top if i < 0 else H
+    reeded = i % 6 == 0
+    Bc(0.008, 0.011 if reeded else 0.016, y + 0.003, y + pitch - 0.003, 0, top, panel_oak, 0.001)
+    if reeded:
+        for j in range(5):
+            rib = y + 0.015 + j * 0.036
+            Bc(0.011, 0.016, rib, rib + 0.018, 0, top, panel_oak, 0.001)
 if NIGHT:  # concealed uplight stops at the plaster edge, not behind the monitor
-    B(0.001, 0.009, band_left + 0.018, desk_left - 0.018, rail_z - 0.018, rail_z - 0.016, glow).visible_camera = False
-
-Bc(0, 0.006, desk_left, band_right, rail_z - 0.018, H, smoked)
-for i in range(6):
-    y = desk_left + i * 0.195
-    Bc(0.006, 0.009 if i == 0 else 0.016, y + 0.003, y + 0.192, rail_z + 0.004, H, panel_oak, 0.001)
-# Just the first board is reeded: a transition to the plain desk panels rather than a second feature wall.
-for i in range(5):
-    y = desk_left + 0.015 + i * 0.036
-    Bc(0.009, 0.016, y, y + 0.018, rail_z + 0.004, H, panel_oak, 0.001)
+    B(0.001, 0.006, band_left + 0.018, desk_left - 0.018, low_top - 0.018, low_top - 0.016, glow).visible_camera = False
 for y in (bed_y0 + 0.09, bed_y1 - 0.09):
     B(0.016, 0.085, y - 0.014, y + 0.014, 0.670, 0.690, smoked)
     lantern(0.110, y, 0.680, 0.055, sz=1.3, watts=4, k=2350)
@@ -895,10 +894,15 @@ aisle = (end_board.location.y - end_board.dimensions.y/2) - (wardrobe_plinth.loc
 desk_gap = (desk.location.y - desk.dimensions.y/2) - (end_board.location.y + end_board.dimensions.y/2)
 assert abs(aisle - (0.54 if BED == 140 else 0.34)) < 1e-4 and abs(desk_gap - 0.02) < 1e-4, (aisle, desk_gap)
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
-# Both sides of the desk junction must hit the same backrest, behind the desk's 20 mm rear setback.
-for y in (yc, desk.location.y):
-    hit, p, _, _, face, _ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((0.10, y, 0.79)), Vector((-1, 0, 0)))
-    assert hit and face == headboard and p.x < 0.020, (y, face)
+# Sample a rib, its groove, a joint and a plain face: same profile on both sides, unbroken above desk height.
+dg = bpy.context.evaluated_depsgraph_get()
+for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch, 0.016)):
+    faces = []
+    for start, z in ((desk_left - 6*pitch, 0.79), (desk_left, 0.79), (desk_left, C - 0.01)):
+        hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((0.04, start + offset, z)), Vector((-1, 0, 0)))
+        assert hit and abs(p.x - depth) < 0.0001 and face.active_material == (smoked if offset == pitch else panel_oak)
+        faces.append(face)
+    assert faces[1] == faces[2]
 # A vertical ray beside the drain must find the basin floor, not the worktop or an uncut cabinet.
 hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((6.09, 0.30, 1.02)), Vector((0, 0, -1)))
 assert hit and abs(surface.z - 0.755) < 0.001, surface

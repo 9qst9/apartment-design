@@ -1,6 +1,6 @@
 # After rain — a shared oak wall for bed and desk
 
-![Oak headboard continuing behind the window desk, with the frameless landscape on plaster](renders/bedroom-joinery/render_bedroom_joinery.png)
+![Matching vertical oak boards step up from the headboard to the ceiling behind the desk](renders/bedroom-joinery/render_bedroom_joinery.png)
 
 The low bed and window desk share one piece of wall joinery. The [previous bedroom](renders/modern-japanese/render_bedroom.png) and the two-tone kitchen study are preserved separately.
 
@@ -14,7 +14,7 @@ The low bed and window desk share one piece of wall joinery. The [previous bedro
 | Across the table | [Day](renders/two-tone-kitchen/render_dining.png) | [Night](renders/two-tone-kitchen/render_dining_night.png) |
 | Kitchen detail | [Day](renders/two-tone-kitchen/render_kitchen.png) | [Night](renders/two-tone-kitchen/render_kitchen_night.png) |
 
-**Bedroom.** The wall-mounted headboard has horizontal oak grain. Its top edge runs unbroken behind the desk, 86 cm above the floor and 11 cm above the desktop. At the window end the grain turns vertical and the same oak rises to the 2.85 m ceiling. Only the first board has narrow battens. Above the pillows, [*After rain*](art/after-rain.svg) stays frameless on plaster. A concealed 2700 K strip lights that plaster at night and stops before the monitor.
+**Bedroom.** The headboard and desk wall use the same vertical oak boards on 195 mm centres, with 6 mm recessed joints. Every sixth board carries five fine ribs; the pattern repeats behind the pillows and the monitor. The only change is height: 86 cm behind the bed, then uninterrupted floor-to-ceiling boards (2.85 m) behind the desk. No horizontal rail crosses the two. [*After rain*](art/after-rain.svg) stays frameless on plaster, lit at night by a concealed 2700 K strip along the low edge only.
 
 The joinery is independent of the 144 × 204 cm *sunoko* platform. The 140 × 200 cm mattress still sits 32 cm above the floor. No bedside furniture has been added; the MITTZON desk, Mirra 2, Mac mini, ultrawide and sliding wardrobe stay in place.
 
