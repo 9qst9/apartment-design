@@ -3,7 +3,7 @@
 Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --preview
       blender -b -P apartment.py -- --top      (plan view, oriented like the floor plan)
-      blender -b -P apartment.py -- --views    (eye-level: TV wall, living length, bedroom, office, dining, entrance)
+      blender -b -P apartment.py -- --views    (eye-level: TV wall, sofa, living length, bedroom, office, dining, kitchen, entrance)
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on, writes *_night.png
       add --bed=160 for a wider platform instead of the 140; --only=bedroom renders a subset
@@ -264,7 +264,7 @@ for sock, (a, c) in zip(("Color1", "Color2"), (((0.72, 0.52, 0.32), (0.60, 0.41,
     L.new(nz.outputs["Fac"], r.inputs["Fac"])
     L.new(r.outputs["Color"], br.inputs[sock])
 L.new(br.outputs["Color"], N["Principled BSDF"].inputs["Base Color"])
-glow = M("warm_led", (1, 1, 1), 0.5)  # night-only fixtures: console wash, kitchen, TV bias light
+glow = kelvin(M("warm_led", (1, 1, 1), 0.5), 2700, 6.0)
 if NIGHT:  # every lamp a warm blackbody: 1800-2000 K bulbs in the paper lamps, 2400-2700 K LEDs, 3000 K art spots
     N, L = paper.node_tree.nodes, paper.node_tree.links           # washi lit from inside by its bulb: translucent
     b, tr, mx = N["Principled BSDF"], N.new("ShaderNodeBsdfTranslucent"), N.new("ShaderNodeMixShader")
@@ -274,12 +274,33 @@ if NIGHT:  # every lamp a warm blackbody: 1800-2000 K bulbs in the paper lamps, 
     L.new(tr.outputs["BSDF"], mx.inputs[2])
     L.new(mx.outputs["Shader"], N["Material Output"].inputs["Surface"])
     kelvin(led, 2400, 5.0)
-    kelvin(glow, 2700, 6.0)
     bias = kelvin(M("bias_led", (1, 1, 1), 0.5), 2700, 16.0)
     screen.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.6
 
 
 # ---------- reusable pieces ----------
+def wall_print(title, filename, center, width, rz=0):
+    """Frameless matte print; preserve the image aspect and build the mount behind the painted face."""
+    ink = M(title + " | ink on washi", (0.8, 0.77, 0.68), 0.96)
+    tex = ink.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(os.path.join(OUT, "art", filename))
+    tex.image.pack()
+    tex.image.filepath = "//art/" + filename
+    ink.node_tree.links.new(tex.outputs["Color"], ink.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+    w, h = width / 2, width / 2 * tex.image.size[1] / tex.image.size[0]
+    sheet = bpy.data.meshes.new("Painted face")
+    sheet.from_pydata([(0, -w, -h), (0, w, -h), (0, w, h), (0, -w, h)], [], [(0, 1, 2, 3)])
+    uv = sheet.uv_layers.new()
+    for loop, co in zip(uv.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        loop.uv = co
+    picture = obj(sheet, ink, center, rot=(0, 0, rz))
+    picture.name = title + " | frameless print"
+    sheet.materials.append(washi)
+    mount = picture.modifiers.new("Edge-to-edge mount", "SOLIDIFY")
+    mount.thickness, mount.material_offset, mount.material_offset_rim = 0.010, 1, 1
+    return picture
+
+
 def plant(x, y, h, spread, zmin, pot_r=0.2, pot=concrete, leaves=leaf, trunk=False, n=9):
     pot_h = pot_r * 1.7
     CYL(x, y, 0, pot_h, pot_r, pot, r2=pot_r * 0.8)
@@ -549,10 +570,14 @@ curtain(3.48, 4.12, 7.72, 8)
 curtain(6.72, 7.30, 7.72, 7)                                   # stops short of the corner radiator
 if VIEWS:
     B(3.47, 7.32, 7.70, 7.74, H - 0.02, H, white)               # ceiling track
-# A paper reading light at the end of the sofa. No picture competing with the daylight here.
+# The reading light and radiator flank the print, which is centred on the 2.60 m sofa back.
 CYL(7.12, 4.42, 0, 0.012, 0.13, black)
 CYL(7.12, 4.42, 0.012, 0.98, 0.006, black, seg=8)
 lantern(7.12, 4.42, 1.22, 0.18, sz=1.4, watts=30)
+sofa_y = SY + LS + 1.30
+sofa_art = wall_print("Ebb", "ebb.png", (7.422, sofa_y, 1.52), 1.60, math.pi)
+if NIGHT:
+    light((6.70, sofa_y, H - 0.025), "SPOT", 15, 2900, 0.06, aim=(7.42, sofa_y, 1.52), cone=72)
 
 # ---------- dining ----------
 # Ø90 table 13 cm from the developer plan's spot (5.73, 3.28): 89 cm to the entrance unit, 77 cm past
@@ -595,12 +620,12 @@ if NIGHT:
     light((6.81, DY, H - 0.025), "SPOT", 24, 2800, 0.04, aim=(7.36, DY, 1.37), cone=46)
 
 # ---------- kitchen ----------
-B(5.14, 7.44, 0, 0.6, 0.1, 0.88, oak, 0.003)
-B(6.84, 7.44, 0.6, 1.8, 0.1, 0.88, oak, 0.003)
+B(5.14, 7.44, 0, 0.6, 0.1, 0.88, smoked, 0.003)
+B(6.84, 7.44, 0.6, 1.8, 0.1, 0.88, smoked, 0.003)
 B(5.16, 7.44, 0, 0.55, 0, 0.1, dark); B(6.89, 7.44, 0.6, 1.8, 0, 0.1, dark)
 B(5.14, 7.44, 0, 0.62, 0.88, 0.92, micro, 0.003)
 B(6.82, 7.44, 0.62, 1.8, 0.88, 0.92, micro, 0.003)
-B(6.84, 7.44, 1.8, 2.45, 0, H, oak, 0.003)                     # tall fridge/oven column, up to the ceiling
+B(6.84, 7.44, 1.8, 2.45, 0, H, smoked, 0.003)                  # tall fridge/oven column, up to the ceiling
 for z in (0.88, 1.5, 2.3):                                     # seams line up with the wall cupboards
     B(6.835, 6.84, 1.8, 2.45, z, z + 0.006, dark)
 for y in (1.2,):
@@ -613,21 +638,21 @@ B(5.99, 6.01, 0.06, 0.24, 1.17, 1.19, black)
 B(6.9, 7.3, 1.45, 1.75, 0.92, 0.94, oak, 0.005)
 CYL(7.2, 0.3, 0.92, 1.12, 0.07, black)                         # kettle
 CYL(5.45, 0.3, 0.92, 1.02, 0.12, ceramic, r2=0.08)
-lacquer = M("matte_putty_lacquer", (0.72, 0.69, 0.59), 0.60)
-Bc(5.14, 7.44, 0, 0.35, 1.5, H, lacquer, 0.003)
+Bc(5.14, 7.44, 0, 0.35, 1.5, H, smoked, 0.003)
 for x in (5.79, 6.44):                                         # 3 x 65 cm doors, the middle one (dish rack) over the sink
     Bc(x - 0.003, x + 0.003, 0.35, 0.354, 1.5, H, dark)
 Bc(5.14, 7.09, 0.35, 0.354, 2.3, 2.306, dark)
 if not TOP:  # north wall, either side of the hood (left out of the plan so the worktop reads)
     for y0, y1 in ((0.35, 0.8), (1.4, 1.8)):
-        B(7.09, 7.44, y0, y1, 1.5, H, lacquer, 0.003)
+        B(7.09, 7.44, y0, y1, 1.5, H, smoked, 0.003)
         B(7.086, 7.09, y0, y1, 2.3, 2.306, dark)
+# The deep end of the room gets little direct sun: use the concealed worktop lights by day as well.
+B(7.0, 7.40, 0.85, 1.35, 1.644, 1.65, glow)
+Bc(5.16, 7.07, 0.31, 0.33, 1.494, 1.5, glow)
+if not TOP:
+    for y0, y1 in ((0.37, 0.78), (1.42, 1.78)):
+        B(7.11, 7.13, y0, y1, 1.494, 1.5, glow)
 if NIGHT:
-    B(7.0, 7.40, 0.85, 1.35, 1.644, 1.65, glow)                # hood light over the hob
-    Bc(5.16, 7.07, 0.31, 0.33, 1.494, 1.5, glow)               # LEDs under the wall cupboards
-    if not TOP:
-        for y0, y1 in ((0.37, 0.78), (1.42, 1.78)):
-            B(7.11, 7.13, y0, y1, 1.494, 1.5, glow)
     light((3.70, 1.20, H - 0.02), "SPOT", 30, 2700, 0.03, aim=(3.70, 1.20, 0), cone=100)   # hall downlight
 
 # ---------- entrance + servis ----------
@@ -722,30 +747,14 @@ for y in (bed_y0 + 0.09, bed_y1 - 0.09):
     B(0, 0.10, y - 0.015, y + 0.015, 0.855, 0.875, smoked)
     lantern(0.115, y, 0.865, 0.065, watts=5, k=2350)
 if VIEWS:  # above the cut line in the plan and isometric
-    ink = M("After rain | ink on washi", (0.8, 0.77, 0.68), 0.96)
-    tex = ink.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(os.path.join(OUT, "art", "after-rain.png"))
-    tex.image.pack()
-    tex.image.filepath = "//art/after-rain.png"
-    ink.node_tree.links.new(tex.outputs["Color"], ink.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
-    sheet = bpy.data.meshes.new("Painted face")
-    sheet.from_pydata([(0.018, yc + dy, 1.385 + dz) for dy, dz in
-                       ((-0.55, -0.297), (0.55, -0.297), (0.55, 0.297), (-0.55, 0.297))], [], [(0, 1, 2, 3)])
-    uv = sheet.uv_layers.new()
-    for loop, co in zip(uv.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
-        loop.uv = co
-    picture = obj(sheet, ink, (0, 0, 0))
-    picture.name = "After rain | frameless print"
-    sheet.materials.append(washi)
-    mount = picture.modifiers.new("Edge-to-edge mount", "SOLIDIFY")
-    mount.thickness, mount.material_offset, mount.material_offset_rim = 0.010, 1, 1
+    wall_print("After rain", "after-rain.png", (0.018, yc, 1.385), 1.10)
 
-# Six broad oak boards over dark recessed joints; stop at the window head, not across the bed wall.
+# Floor-to-ceiling joinery confined to the desk bay; Bc sections it with the wall in the cutaway.
 panel_oak = M("desk_oak_vertical", (0.39, 0.26, 0.15), 0.60, noise=((0.55, 0.40, 0.25), (2, 45, 1.4), 0))
-Bc(0, 0.007, 6.615, 7.785, 0, 2.48, smoked)
+Bc(0, 0.007, 6.615, 7.785, 0, H, smoked)
 for i in range(6):
     y = 6.615 + i * 0.195
-    Bc(0.007, 0.019, y + 0.003, y + 0.192, 0, 2.48, panel_oak, 0.001)
+    Bc(0.007, 0.019, y + 0.003, y + 0.192, 0, H, panel_oak, 0.001)
 desk = B(0.12, 0.82, 6.60, 7.80, 0.725, 0.75, walnut, 0.003)
 B(0.02, 0.12, 6.60, 7.80, 0.725, 0.75, white, 0.003)           # white cable/accessory strip
 B(0.047, 0.097, 7.00, 7.25, 0.75, 0.752, dark)                 # cable lid
@@ -776,6 +785,7 @@ if NIGHT:
     light((0.74, yc - 0.12, H - 0.03), "SPOT", 17, 2700, 0.06, aim=(0.02, yc, 1.4), cone=54)
 mirra2(1.12, 7.20, math.pi)                                    # centred on the screen: 28 cm off the bed, 26 off the wall
 bpy.context.view_layer.update()
+assert sofa_art.location.z - sofa_art.dimensions.z/2 > 0.90 and sofa_y + sofa_art.dimensions.y/2 < 7.14  # headrests / radiator
 # ponytail: check the tight axis against the generated furniture, not just the nominal mattress width.
 aisle = (end_board.location.y - end_board.dimensions.y/2) - (wardrobe_plinth.location.y + wardrobe_plinth.dimensions.y/2)
 desk_gap = (desk.location.y - desk.dimensions.y/2) - (end_board.location.y + end_board.dimensions.y/2)
@@ -888,10 +898,12 @@ if NIGHT:  # camera white-balanced to 3500 K like a night interior shot: 2700 K 
     vs.use_white_balance, vs.white_balance_temperature, vs.exposure = True, 3500, -1.0 if VIEWS else -0.4
 if VIEWS:
     shots = {"render_living_tv": ((7.2, TY - 0.05, 1.35), (3.45, TY + 0.1, 1.0)),
+             "render_sofa": ((3.66, 6.55, 1.14), (7.23, 6.18, 0.82)),
              "render_living_length": ((3.95, 2.3, 1.55), (4.55, 7.8, 1.3)),   # the 5.9 m run, like the living-room photo
              "render_bedroom": ((3.21, 4.84, 1.03), (0.62, 6.16, 0.52)),
-             "render_bedroom_office": ((2.55, 6.35, 1.45), (0.3, 7.25, 0.95)),
+             "render_bedroom_office": ((2.67, 6.27, 1.38), (0.20, 7.14, 1.32)),
              "render_dining": ((4.45, 4.9, 1.5), (7.44, 2.95, 1.3)),
+             "render_kitchen": ((4.99, 3.03, 1.60), (6.55, 1.00, 1.39)),
              "render_entrance": ((3.25, 2.8, 1.55), (4.45, 0.7, 1.0))}
     if WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
         r.resolution_x, r.resolution_y = (640, 360) if PREVIEW else (1920, 1080)
