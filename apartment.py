@@ -699,33 +699,29 @@ for x0, yd in ((0.02, 4.57), (0.765, 4.545), (1.51, 4.57)):      # doors on two 
     for z in (0.63, 1.17, 1.71, 2.25):
         Bc(x0 + 0.02, x1 - 0.02, yd + 0.014, yd + 0.021, z, z + 0.013, oak)
 
-# Low sunoko bed. The recessed bearers leave air beneath the slats; the 2 cm lip costs no more aisle than necessary.
+# Headboardless sunoko: the deck extends 2 cm past the mattress on all four sides.
 bed_y1 = 6.58
 bed_y0 = bed_y1 - BED / 100 - 0.04
 yc = (bed_y0 + bed_y1) / 2
 for y in (bed_y0 + 0.10, yc - 0.025, bed_y1 - 0.15):
-    B(0.12, 2.01, y, y + 0.05, 0.002, 0.114, smoked, 0.004)
+    B(0.12, 1.97, y, y + 0.05, 0.002, 0.114, smoked, 0.004)
 for y in (bed_y0, bed_y1 - 0.034):
-    B(0.065, 2.065, y, y + 0.034, 0.066, 0.14, oak, 0.004)
-for x in (0.025, 2.065):
+    B(0.065, 2.025, y, y + 0.034, 0.066, 0.14, oak, 0.004)
+for x in (0.025, 2.025):
     end_board = B(x, x + 0.04, bed_y0, bed_y1, 0.066, 0.14, oak, 0.004)
 for i in range(24):
-    x = 0.071 + i * 0.084
+    x = 0.069 + i * 0.0824
     B(x, x + 0.058, bed_y0 + 0.034, bed_y1 - 0.034, 0.114, 0.14, oak, 0.002)
-B(0.025, 0.062, bed_y0, bed_y1, 0.14, 0.43, oak, 0.006)
-mattress = B(0.075, 2.075, bed_y0 + 0.02, bed_y1 - 0.02, 0.14, 0.32, linen_w, 0.032, True)
+mattress = B(0.045, 2.045, bed_y0 + 0.02, bed_y1 - 0.02, 0.14, 0.32, linen_w, 0.032, True)
 mattress.name = f"Sunoko | {BED} x 200 mattress"
-B(0.53, 2.085, bed_y0 + 0.012, bed_y1 - 0.012, 0.285, 0.361, linen, 0.036, True)
-B(1.60, 1.95, bed_y0 + 0.008, bed_y1 - 0.008, 0.352, 0.370, indigo, 0.009)
+B(0.50, 2.055, bed_y0 + 0.012, bed_y1 - 0.012, 0.285, 0.361, linen, 0.036, True)
+B(1.57, 1.92, bed_y0 + 0.008, bed_y1 - 0.008, 0.352, 0.370, indigo, 0.009)
 for y0, y1 in ((bed_y0 + 0.09, yc - 0.028), (yc + 0.028, bed_y1 - 0.09)):
-    B(0.10, 0.52, y0, y1, 0.319, 0.429, linen_w, 0.05, True)
+    B(0.07, 0.49, y0, y1, 0.319, 0.429, linen_w, 0.05, True)
 for y in (bed_y0 + 0.09, bed_y1 - 0.09):
     B(0, 0.10, y - 0.015, y + 0.015, 0.855, 0.875, smoked)
     lantern(0.115, y, 0.865, 0.065, watts=5, k=2350)
 if VIEWS:  # above the cut line in the plan and isometric
-    B(0.009, 0.016, yc - 0.56, yc + 0.56, 1.00, 1.77, rush)
-    for z in (1.00, 1.77):
-        CYL(0.017, yc, z - 0.578, z + 0.578, 0.010, smoked).rotation_euler.x = math.pi / 2
     ink = M("After rain | ink on washi", (0.8, 0.77, 0.68), 0.96)
     tex = ink.node_tree.nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(os.path.join(OUT, "art", "after-rain.png"))
@@ -733,16 +729,23 @@ if VIEWS:  # above the cut line in the plan and isometric
     tex.image.filepath = "//art/after-rain.png"
     ink.node_tree.links.new(tex.outputs["Color"], ink.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
     sheet = bpy.data.meshes.new("Painted face")
-    sheet.from_pydata([(0.017, yc + dy, 1.385 + dz) for dy, dz in
-                       ((-0.50, -0.27), (0.50, -0.27), (0.50, 0.27), (-0.50, 0.27))], [], [(0, 1, 2, 3)])
+    sheet.from_pydata([(0.018, yc + dy, 1.385 + dz) for dy, dz in
+                       ((-0.55, -0.297), (0.55, -0.297), (0.55, 0.297), (-0.55, 0.297))], [], [(0, 1, 2, 3)])
     uv = sheet.uv_layers.new()
     for loop, co in zip(uv.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
         loop.uv = co
-    obj(sheet, ink, (0, 0, 0)).name = "After rain | hanging scroll"
+    picture = obj(sheet, ink, (0, 0, 0))
+    picture.name = "After rain | frameless print"
+    sheet.materials.append(washi)
+    mount = picture.modifiers.new("Edge-to-edge mount", "SOLIDIFY")
+    mount.thickness, mount.material_offset, mount.material_offset_rim = 0.010, 1, 1
 
-# Low woven pinboard at the window desk; leave the wall above it empty.
-Bc(0.0, 0.015, 6.62, 7.79, 0.75, 1.46, rush)
-Bc(0.0, 0.020, 6.62, 7.79, 1.46, 1.477, oak)
+# Six broad oak boards over dark recessed joints; stop at the window head, not across the bed wall.
+panel_oak = M("desk_oak_vertical", (0.39, 0.26, 0.15), 0.60, noise=((0.55, 0.40, 0.25), (2, 45, 1.4), 0))
+Bc(0, 0.007, 6.615, 7.785, 0, 2.48, smoked)
+for i in range(6):
+    y = 6.615 + i * 0.195
+    Bc(0.007, 0.019, y + 0.003, y + 0.192, 0, 2.48, panel_oak, 0.001)
 desk = B(0.12, 0.82, 6.60, 7.80, 0.725, 0.75, walnut, 0.003)
 B(0.02, 0.12, 6.60, 7.80, 0.725, 0.75, white, 0.003)           # white cable/accessory strip
 B(0.047, 0.097, 7.00, 7.25, 0.75, 0.752, dark)                 # cable lid
@@ -904,7 +907,7 @@ for name, pose in shots.items():
         cam.rotation_euler = (Vector(pose[1]) - Vector(pose[0])).to_track_quat("-Z", "Y").to_euler()
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + ".png")
     if name == "render_bedroom" and not (PREVIEW or NIGHT) and BED == 140:
-        # Save the inhabitable scene, not the cutaway: the scroll is above the cut.
+        # Save the inhabitable scene, not the cutaway: the print is above the cut.
         r.filepath = "//renders/modern-japanese/render_bedroom.png"
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")

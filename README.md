@@ -1,6 +1,6 @@
 # After rain — a modern Japanese apartment
 
-![The low oak bed, ink scroll and window-side desk in afternoon light](renders/modern-japanese/render_bedroom.png)
+![The headboardless oak platform, frameless ink landscape and oak-paneled desk in afternoon light](renders/modern-japanese/render_bedroom.png)
 
 A west-facing, 56 m² apartment. The design borrows from Japanese interiors through proportion and use: a low place to sleep, filtered light, sliding joinery, and an empty surface around a single object. The two cast-concrete pieces are furniture, not wall finishes.
 
@@ -15,15 +15,15 @@ A west-facing, 56 m² apartment. The design borrows from Japanese interiors thro
 | Dining and kitchen | [Day](renders/modern-japanese/render_dining.png) | [Night](renders/modern-japanese/render_dining_night.png) |
 | Entrance | [Day](renders/modern-japanese/render_entrance.png) | [Night](renders/modern-japanese/render_entrance_night.png) |
 
-**Bedroom.** The 140 × 200 cm mattress rests on a 14 cm ventilated *sunoko* (slatted) platform. Its sleeping surface is 32 cm high; the lip is only 2 cm wide, so the bed doesn’t steal space from the wardrobe. [*After rain*](art/after-rain.svg) is an original ink-wash-style landscape, mounted as a lightweight paper scroll rather than a glazed picture above the pillows. The shoji-inspired wardrobe sliders conceal the clothes. The 120 × 80 cm MITTZON desk, Mirra 2, Mac mini and ultrawide stay by the window, with a woven pinboard in place of the brick and moss.
+**Bedroom.** The 140 × 200 cm mattress rests directly on a headboardless, ventilated *sunoko* platform (144 × 204 cm). The sleeping surface is 32 cm high and the oak lip is 2 cm wide. [*After rain*](art/after-rain.svg) is a frameless matte print above the pillows: ink to the edges, no glass, mat or scroll rods. Six vertical oak boards with recessed joints mark the window-side office and stop at the window head. The 120 × 80 cm MITTZON desk, Mirra 2, Mac mini, ultrawide and sliding wardrobe stay in place.
 
-**Fit.** Across the 380 cm wall: 60 cm wardrobe + **54 cm aisle** + 144 cm platform + 2 cm gap + 120 cm desk. A 160 cm mattress on the same platform design reduces the aisle to 34 cm. The 54 cm is still a compact passage, not a generous dressing zone. These are model dimensions, not site measurements.
+**Fit.** Across the 380 cm wall: 60 cm wardrobe + **54 cm aisle** + 144 cm platform + 2 cm gap + 120 cm desk. A 160 cm mattress reduces the aisle to 34 cm. Centering the 140 under the window instead, with 8 cm behind it, would give 108 cm at the wardrobe. But a desk along either side wall would leave just 16 or 6 cm between its front and the bed; the seated Mirra extends about 70 cm beyond the desk front. A desk across the foot would spend 80 cm of that 108 cm dressing space. The bed stays on the solid wall so the chair and the wardrobe have separate working space. These are model dimensions, not site measurements.
 
 **Living and dining.** A low concrete bridge table sits on a rush mat in front of the corner sofa. The second concrete piece is the faceted foot of the oak dining table. A ribbed paper pendant lights the tabletop; a single branch in stoneware occupies the display ledge. Chalk plaster, plain timber cupboard fronts and sheers keep the west light visible. At the entrance, a flush stone threshold and shoe bench mark where shoes come off without introducing a step.
 
 ## Render
 
-Run from the project directory with Blender 5.2 (Cycles/Metal). All geometry is in [`apartment.py`](apartment.py); the scroll uses the bundled [`art/after-rain.png`](art/after-rain.png). No artwork download or add-on is needed.
+Run from the project directory with Blender 5.2 (Cycles/Metal). All geometry is in [`apartment.py`](apartment.py); the print uses the bundled [`art/after-rain.png`](art/after-rain.png). No artwork download or add-on is needed.
 
 ```sh
 B=/Applications/Blender.app/Contents/MacOS/Blender
