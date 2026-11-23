@@ -7,7 +7,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on, writes *_night.png
       add --bed=160 for a wider platform instead of the 140; --only=bedroom renders a subset
-Images go to renders/modern-japanese/. The final daytime bedroom shot also saves the full-height .blend.
+Images go to renders/two-tone-kitchen/. The final daytime kitchen shot also saves the full-height .blend.
 Coords in metres from the floor plan: X = north (plan right), Y = west (plan up,
 windows), Z = up. Far walls (west facade + north wall) are full height, the rest
 are cut at C so the furniture reads, Sims-style.
@@ -26,7 +26,7 @@ if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
 SUF = (f"_bed{BED}" if BED != 140 else "") + ("_night" if NIGHT else "")
 OUT = os.path.dirname(os.path.abspath(__file__))
-REN = os.path.join(OUT, "renders", "modern-japanese")
+REN = os.path.join(OUT, "renders", "two-tone-kitchen")
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
 C = H if VIEWS else 0.9  # cutaway height; eye-level views keep walls whole
@@ -364,13 +364,25 @@ def vessel(x, y, z, profile, mat):
     return obj(me, mat, (x, y, z), smooth=True)
 
 
-def dining_chair(x, y, rz):  # wishbone-style: oak frame, paper-cord seat; faces local +X
+def dining_chair(x, y, rz):  # oak underframe, oat upholstery; faces local +X
     group(x, y, rz)
-    for lx in (-0.19, 0.19):
-        for ly in (-0.19, 0.19):
-            B(lx - 0.016, lx + 0.016, ly - 0.016, ly + 0.016, 0, 0.72 if lx < 0 else 0.43, oak)
-    B(-0.21, 0.21, -0.21, 0.21, 0.43, 0.47, cord, 0.01)
-    B(-0.23, -0.17, -0.25, 0.25, 0.66, 0.72, oak, 0.02, True)
+    for lx, half, h in ((-0.16, 0.155, 0.69), (0.18, 0.18, 0.43)):
+        for ly in (-half, half):
+            B(lx - 0.016, lx + 0.016, ly - 0.016, ly + 0.016, 0, h, oak, 0.003)
+    B(-0.215, 0.215, -0.212, 0.212, 0.423, 0.483, linen, 0.03, True)
+    verts, faces = [], []
+    for i in range(25):                                        # tapered curve wraps around the seat instead of adding arms
+        t = i / 12 - 1
+        a = math.radians(74) * t
+        for r, h in ((0.192, 0.62), (0.247, 0.62), (0.247, 0.77), (0.192, 0.77)):
+            verts.append((-r * math.cos(a), r * math.sin(a), h - (0.055 if h == 0.62 else 0.12) * t*t))
+        if i:
+            for j in range(4):
+                k, e = 4*(i-1), (j+1)%4
+                faces.append((k+j, k+e, k+4+e, k+4+j))
+    me = bpy.data.meshes.new("Wrap back")
+    me.from_pydata(verts, [], [(3,2,1,0), *faces, tuple(range(len(verts)-4, len(verts)))])
+    obj(me, linen, (0, 0, 0), bevel=0.012, smooth=True)
     ungroup()
 
 
@@ -590,13 +602,18 @@ CYL(DX, DY, 0.71, 0.745, 0.45, oak, seg=80)
 for k in range(4):  # tucked in at r = 0.45, layout turned ROT degrees (CCW in plan)
     t = math.radians(ROT + 90 * k)
     dining_chair(DX + 0.45 * math.cos(t), DY + 0.45 * math.sin(t), t + math.pi)
-pendant = lantern(DX, DY, 1.80, 0.31, cord_to=H, sz=0.69, watts=24, k=2600)
-for t in (-0.85, -0.65, -0.42, -0.18, 0.08, 0.34, 0.58, 0.78, 0.91):
-    bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=6, major_radius=0.307 * math.sqrt(1-t*t),
-                                     minor_radius=0.0024, location=(DX, DY, 1.80 + 0.212*t))
-    hoop = bpy.context.object
-    hoop.data.materials.append(cord)
-    pendant.append(hoop)
+CYL(DX, DY, 0.745, 0.77, 0.055, dark)
+vessel(DX, DY, 0.77, [(0.054, 0), (0.105, 0.019), (0.128, 0.048), (0.121, 0.05), (0.048, 0.012)], ceramic)
+pendant = lantern(DX, DY, 1.757, 0.174, sz=0.26, watts=14, k=2850)
+pendant[0].data.materials[0] = kelvin(M("pendant | opal lens", (0.90, 0.90, 0.87), 0.34), 3000, 1.15)
+rim = M("pendant | smoked glass", (0.83, 0.80, 0.74), 0.07, {"Transmission Weight": 1.0, "IOR": 1.47})
+shade = vessel(DX, DY, 1.698, [(0.19, 0), (0.215, 0.011), (0.223, 0.037), (0.221, 0.077),
+               (0.209, 0.098), (0.201, 0.101), (0.195, 0.095), (0.212, 0.071),
+               (0.212, 0.038), (0.203, 0.020), (0.19, 0.008)], rim)
+shade.visible_shadow = False
+pendant += [shade, CYL(DX, DY, 1.799, 1.811, 0.198, graphite), CYL(DX, DY, H-0.026, H, 0.094, dark)]
+for x in (DX-0.068, DX+0.068):
+    pendant.append(CYL(x, DY, 1.811, H-0.026, 0.0018, black, seg=8))
 
 # One seasonally changeable stem on a display ledge; the table and the rest of the plaster stay bare.
 B(7.21, 7.44, DY - 0.49, DY + 0.49, 1.095, 1.13, smoked, 0.004)
@@ -620,38 +637,109 @@ if NIGHT:
     light((6.81, DY, H - 0.025), "SPOT", 24, 2800, 0.04, aim=(7.36, DY, 1.37), cone=46)
 
 # ---------- kitchen ----------
-B(5.14, 7.44, 0, 0.6, 0.1, 0.88, smoked, 0.003)
-B(6.84, 7.44, 0.6, 1.8, 0.1, 0.88, smoked, 0.003)
-B(5.16, 7.44, 0, 0.55, 0, 0.1, dark); B(6.89, 7.44, 0.6, 1.8, 0, 0.1, dark)
-B(5.14, 7.44, 0, 0.62, 0.88, 0.92, micro, 0.003)
-B(6.82, 7.44, 0.62, 1.8, 0.88, 0.92, micro, 0.003)
-B(6.84, 7.44, 1.8, 2.45, 0, H, smoked, 0.003)                  # tall fridge/oven column, up to the ceiling
-for z in (0.88, 1.5, 2.3):                                     # seams line up with the wall cupboards
-    B(6.835, 6.84, 1.8, 2.45, z, z + 0.006, dark)
-for y in (1.2,):
-    B(6.835, 6.84, y, y + 0.006, 0.1, 0.88, dark)
-B(6.9, 7.36, 0.8, 1.4, 0.92, 0.926, dark, 0.003)               # induction hob
-B(6.95, 7.44, 0.8, 1.4, 1.65, H, plaster, 0.003)
-B(5.75, 6.25, 0.1, 0.5, 0.905, 0.921, alu)                     # sink
-CYL(6.0, 0.06, 0.92, 1.2, 0.012, black, seg=8)
-B(5.99, 6.01, 0.06, 0.24, 1.17, 1.19, black)
-B(6.9, 7.3, 1.45, 1.75, 0.92, 0.94, oak, 0.005)
-CYL(7.2, 0.3, 0.92, 1.12, 0.07, black)                         # kettle
-CYL(5.45, 0.3, 0.92, 1.02, 0.12, ceramic, r2=0.08)
-Bc(5.14, 7.44, 0, 0.35, 1.5, H, smoked, 0.003)
-for x in (5.79, 6.44):                                         # 3 x 65 cm doors, the middle one (dish rack) over the sink
-    Bc(x - 0.003, x + 0.003, 0.35, 0.354, 1.5, H, dark)
-Bc(5.14, 7.09, 0.35, 0.354, 2.3, 2.306, dark)
-if not TOP:  # north wall, either side of the hood (left out of the plan so the worktop reads)
-    for y0, y1 in ((0.35, 0.8), (1.4, 1.8)):
-        B(7.09, 7.44, y0, y1, 1.5, H, smoked, 0.003)
-        B(7.086, 7.09, y0, y1, 2.3, 2.306, dark)
-# The deep end of the room gets little direct sun: use the concealed worktop lights by day as well.
-B(7.0, 7.40, 0.85, 1.35, 1.644, 1.65, glow)
-Bc(5.16, 7.07, 0.31, 0.33, 1.494, 1.5, glow)
+fumed = M("kitchen | rift-cut smoked oak", (0.235, 0.193, 0.156), 0.56,
+          noise=((0.352, 0.292, 0.238), (38, 38, 1.4), 0))
+putty = M("kitchen | warm greige lacquer", (0.50, 0.455, 0.405), 0.68)
+basalt = M("kitchen | honed charcoal stone", (0.042, 0.042, 0.039), 0.45,
+           noise=((0.062, 0.063, 0.060), (65, 65, 65), 0))
+sand = M("kitchen | sand limestone", (0.65, 0.60, 0.52), 0.76,
+         noise=((0.74, 0.70, 0.62), (10, 10, 14), 0))
+strip = kelvin(M("kitchen | opal diffuser", (1, 1, 1), 0.65), 3000, 4.5)
+split = 2.175                                                   # common datum across upper doors and tall panels
+
+# Door fronts stop short of the top: the recessed dark carcasses form the finger pulls.
+base = B(5.14, 7.44, 0, 0.580, 0.10, 0.90, dark)
+B(6.86, 7.44, 0.580, 1.80, 0.10, 0.90, dark)
+for x0, x1, z0, z1 in ((5.14, 5.70, 0.10, 0.445), (5.14, 5.70, 0.464, 0.877),
+                       (5.70, 6.30, 0.10, 0.877), (6.30, 6.84, 0.10, 0.877)):
+    B(x0 + 0.002, x1 - 0.002, 0.580, 0.60, z0, z1, fumed, 0.002)
+for y0, y1, z1 in ((0.60, 0.80, 0.877), (0.80, 1.40, 0.265), (1.40, 1.80, 0.877)):
+    B(6.84, 6.86, y0 + 0.002, y1 - 0.002, 0.10, z1, fumed, 0.002)
+B(5.16, 7.44, 0, 0.55, 0, 0.10, dark)
+B(6.89, 7.44, 0.55, 2.43, 0, 0.10, dark)
+slab = B(5.14, 7.44, 0, 0.62, 0.90, 0.92, basalt, 0.0015)
+B(6.82, 7.44, 0.62, 1.80, 0.90, 0.92, basalt, 0.0015)
+
+# Undermount basin: cut the stone AND the carcass so there is a real well below the rim.
+steel = M("sink | brushed steel", (0.25, 0.26, 0.25), 0.40, {"Metallic": 0.85})
+basin = B(5.75, 6.25, 0.10, 0.50, 0.755, 0.96, steel, 0.018)
+basin.name, basin.display_type, basin.hide_render = "Sink recess | cutter", "WIRE", True
+basin.hide_set(True)
+for part in (slab, base):
+    cut = part.modifiers.new("Sink recess", "BOOLEAN")
+    cut.operation, cut.object, cut.material_mode = "DIFFERENCE", basin, "TRANSFER"
+CYL(6.0, 0.23, 0.755, 0.757, 0.030, alu)
+CYL(6.0, 0.23, 0.757, 0.758, 0.019, dark)
+CYL(6.0, 0.060, 0.92, 1.06, 0.018, black)
+spout = bpy.data.curves.new("Gooseneck", "CURVE")
+spout.dimensions, spout.bevel_depth, spout.bevel_resolution = "3D", 0.009, 3
+path = [(0, 0, 1.055)] + [(0, 0.105 * (1-math.cos(i*math.pi/24)), 1.19 + 0.105 * math.sin(i*math.pi/24))
+                            for i in range(25)] + [(0, 0.210, 1.15)]
+line = spout.splines.new("POLY")
+line.points.add(len(path)-1)
+for p, co in zip(line.points, path):
+    p.co = (*co, 1)
+tap = bpy.data.objects.new("Mixer | matte black", spout)
+scene.collection.objects.link(tap)
+tap.location, tap.rotation_euler.z = (6.0, 0.06, 0), math.radians(-24)
+spout.materials.append(black)
+B(6.012, 6.068, 0.053, 0.067, 1.015, 1.025, black, 0.003)
+
+# Keep the full fridge column. The oven takes the 60 cm module directly beneath the existing induction hob.
+B(6.858, 7.44, 1.80, 2.45, 0.10, H, fumed, 0.002)
+for z0, z1 in ((0.10, 0.754), (0.772, split - 0.002), (split + 0.002, H)):
+    B(6.84, 6.858, 1.802, 2.448, z0, z1, fumed, 0.002)
+B(6.836, 6.86, 0.803, 1.397, 0.272, 0.870, graphite, 0.003)
+B(6.832, 6.836, 0.827, 1.373, 0.300, 0.725, tv_screen, 0.003)
+for y in (0.884, 1.316):
+    B(6.813, 6.836, y - 0.009, y + 0.009, 0.743, 0.759, black, 0.003)
+    CYL(6.832, y, 0.807, 0.821, 0.016, alu, seg=24).rotation_euler.y = math.pi / 2
+B(6.803, 6.815, 0.859, 1.341, 0.741, 0.761, black, 0.004)
+B(6.90, 7.36, 0.80, 1.40, 0.920, 0.926, tv_black, 0.003)
+for x, y, radius in ((7.015, 0.952, 0.087), (7.25, 0.952, 0.078), (7.015, 1.247, 0.098), (7.25, 1.247, 0.084)):
+    bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=6, major_radius=radius,
+                                     minor_radius=0.0006, location=(x, y, 0.9262))
+    bpy.context.object.data.materials.append(graphite)
+
+# Three 65 cm modules fit the actual sink wall. Use the same two-row grid on the extractor return.
+Bc(5.14, 7.44, 0, 0.332, 1.50, H, putty)
+for i in range(3):
+    x = 5.14 + 0.65*i
+    for z0, z1 in ((1.50, split - 0.002), (split + 0.002, H)):
+        Bc(x + 0.002, x + 0.648, 0.332, 0.35, z0, z1, putty, 0.002)
+Bc(5.14, 7.44, 0, 0.015, 0.92, 1.50, sand)
+Bc(5.15, 7.25, 0.16, 0.19, 1.496, 1.50, strip)
+for y0, y1, under in ((0.332, 0.80, 1.50), (0.80, 1.40, 1.65), (1.40, 1.80, 1.50)):
+    B(7.425, 7.44, 0.015 if y0 == 0.332 else y0, y1, 0.92, under, sand)
+    if not TOP:
+        B(7.108, 7.44, y0, y1, under, H, putty)
+        for z0, z1 in ((under, split - 0.002), (split + 0.002, H)):
+            B(7.09, 7.108, y0 + 0.002, y1 - 0.002, z0, z1, putty, 0.002)
+        if under == 1.50:
+            B(7.25, 7.28, 0.16 if y0 == 0.332 else y0, y1, under - 0.004, under, strip)
 if not TOP:
-    for y0, y1 in ((0.37, 0.78), (1.42, 1.78)):
-        B(7.11, 7.13, y0, y1, 1.494, 1.5, glow)
+    B(7.015, 7.35, 0.81, 1.39, 1.638, 1.65, graphite, 0.003)  # pull-out extractor beneath a matching door
+    B(7.18, 7.20, 0.86, 1.34, 1.635, 1.638, strip)
+
+# ponytail: veneer the kitchen side of the existing hall storage rather than lose an aisle to a second tower.
+for z0, z1 in ((0.004, split - 0.002), (split + 0.002, H)):
+    Bc(5.13, 5.14, 0, 1.85, z0, z1, fumed, 0.0015)
+    Bc(4.40, 5.14, 1.85, 1.858, z0, z1, fumed, 0.0015)
+vessel(6.60, 0.22, 0.92, [(0.039, 0), (0.049, 0.018), (0.046, 0.080),
+       (0.034, 0.093), (0.028, 0.092), (0.028, 0.012)], indigo)
+Bc(6.55, 6.70, 0.015, 0.023, 1.12, 1.19, graphite, 0.004)
+if VIEWS:
+    for x in (6.59, 6.66):
+        CYL(x, 0.024, 1.154, 1.156, 0.019, dark, seg=24).rotation_euler.x = math.pi/2
+    B(5.20, 6.59, 1.02, 1.045, H - 0.006, H, dark)
+    B(6.565, 6.59, 1.045, 2.25, H - 0.006, H, dark)
+    B(5.22, 6.57, 1.029, 1.036, H - 0.008, H - 0.006, strip)
+wash = bpy.data.lights.new("Kitchen | linear downlight", "AREA")
+wash.shape, wash.size, wash.size_y = "RECTANGLE", 1.35, 0.016
+wash.energy, wash.use_temperature, wash.temperature = (9 if NIGHT else 22), True, (3200 if NIGHT else 3700)
+fixture = bpy.data.objects.new(wash.name, wash)
+scene.collection.objects.link(fixture)
+fixture.location, fixture.rotation_euler.x = (5.895, 1.033, H - 0.021), -0.25
 if NIGHT:
     light((3.70, 1.20, H - 0.02), "SPOT", 30, 2700, 0.03, aim=(3.70, 1.20, 0), cone=100)   # hall downlight
 
@@ -791,6 +879,9 @@ aisle = (end_board.location.y - end_board.dimensions.y/2) - (wardrobe_plinth.loc
 desk_gap = (desk.location.y - desk.dimensions.y/2) - (end_board.location.y + end_board.dimensions.y/2)
 assert abs(aisle - (0.54 if BED == 140 else 0.34)) < 1e-4 and abs(desk_gap - 0.02) < 1e-4, (aisle, desk_gap)
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
+# A vertical ray beside the drain must find the basin floor, not the worktop or an uncut cabinet.
+hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((6.09, 0.30, 1.02)), Vector((0, 0, -1)))
+assert hit and abs(surface.z - 0.755) < 0.001, surface
 
 # ---------- light: west sun, late afternoon ----------
 el, az = math.radians(24), math.radians(255)  # azimuth from north, clockwise
@@ -902,7 +993,7 @@ if VIEWS:
              "render_living_length": ((3.95, 2.3, 1.55), (4.55, 7.8, 1.3)),   # the 5.9 m run, like the living-room photo
              "render_bedroom": ((3.21, 4.84, 1.03), (0.62, 6.16, 0.52)),
              "render_bedroom_office": ((2.67, 6.27, 1.38), (0.20, 7.14, 1.32)),
-             "render_dining": ((4.45, 4.9, 1.5), (7.44, 2.95, 1.3)),
+             "render_dining": ((5.20, 7.12, 1.55), (6.02, 1.0, 1.12)),
              "render_kitchen": ((4.99, 3.03, 1.60), (6.55, 1.00, 1.39)),
              "render_entrance": ((3.25, 2.8, 1.55), (4.45, 0.7, 1.0))}
     if WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
@@ -917,17 +1008,24 @@ for name, pose in shots.items():
     if pose:
         cam.location = pose[0]
         cam.rotation_euler = (Vector(pose[1]) - Vector(pose[0])).to_track_quat("-Z", "Y").to_euler()
+        if not WALK:
+            long_edge = 1200 if PREVIEW else 2400
+            portrait = name == "render_dining"
+            r.resolution_x, r.resolution_y = (long_edge*3//4, long_edge) if portrait else (long_edge, long_edge*2//3)
+            cam.data.lens = 38 if portrait else 18
+            if not NIGHT:
+                scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
+                scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + ".png")
-    if name == "render_bedroom" and not (PREVIEW or NIGHT) and BED == 140:
-        # Save the inhabitable scene, not the cutaway: the print is above the cut.
-        r.filepath = "//renders/modern-japanese/render_bedroom.png"
+    if name == "render_kitchen" and not (PREVIEW or NIGHT) and BED == 140:
+        r.filepath = "//renders/two-tone-kitchen/render_kitchen.png"
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")
         for area in bpy.context.screen.areas:
             if area.type == "VIEW_3D":
                 area.spaces.active.region_3d.view_perspective = "CAMERA"
                 area.spaces.active.shading.color_type = "TEXTURE"
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "modern-japanese.blend"), relative_remap=False)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "two-tone-kitchen.blend"), relative_remap=False)
     if WALK and os.path.exists(r.filepath):
         continue
     bpy.ops.render.render(write_still=True)
