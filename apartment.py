@@ -9,6 +9,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       add --wardrobe-office instead for a desk in the bedroom built-in; --off-duty parks the chair and lowers the screen
       use --fitted-office for the legless walnut top, wall-arm monitor and folded-clothes shelves in the same niche
       use --compact-desk for a 100 × 60 cm fitted worktop with the window corner left clear
+      use --l-return for a 120 × 80 cm desk returning along the left wall at 90 degrees to the wardrobe
       use --window-wardrobe to add a hanging cabinet opposite the fitted desk; --wardrobe-open shows its doors open
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on
@@ -27,12 +28,13 @@ WALK = "--walk" in sys.argv
 LIVING_OFFICE = "--living-office" in sys.argv
 WINDOW_WARDROBE = "--window-wardrobe" in sys.argv
 COMPACT_DESK = "--compact-desk" in sys.argv
-if WINDOW_WARDROBE and COMPACT_DESK:
-    raise ValueError("The compact desk layout has no window-side wardrobe")
+L_RETURN = "--l-return" in sys.argv
+if sum((COMPACT_DESK, WINDOW_WARDROBE, L_RETURN)) > 1:
+    raise ValueError("Choose one of --compact-desk, --window-wardrobe or --l-return")
 WARDROBE_OPEN = "--wardrobe-open" in sys.argv
 if WARDROBE_OPEN and not WINDOW_WARDROBE:
     raise ValueError("--wardrobe-open belongs to the window-wardrobe option")
-FITTED_OFFICE = "--fitted-office" in sys.argv or WINDOW_WARDROBE or COMPACT_DESK
+FITTED_OFFICE = "--fitted-office" in sys.argv or WINDOW_WARDROBE or COMPACT_DESK or L_RETURN
 WARDROBE_OFFICE = "--wardrobe-office" in sys.argv or FITTED_OFFICE
 OFF_DUTY = "--off-duty" in sys.argv
 OFFICE_STUDY = LIVING_OFFICE or WARDROBE_OFFICE
@@ -64,6 +66,8 @@ if WINDOW_WARDROBE:
     layout_dir = "window-wardrobe"
 elif COMPACT_DESK:
     layout_dir = "compact-desk"
+elif L_RETURN:
+    layout_dir = "l-return"
 REN = os.path.join(OUT, "renders", layout_dir)
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
@@ -530,7 +534,9 @@ def monitor_arm(setback=0.0):
     """Local X points out of the cabinet. Fold the two fixed-length links back on the shallower desk."""
     group(0, 0)
     PARENT.name = "Wall arm | fixed to backing through oak"
-    B(-0.090, -0.025, -0.01, 0.30, 0.95, 1.42, oak).name = "Concealed wall backing | verify substrate"
+    backing = B(-0.090, -0.025, -0.01, 0.30, 0.95, 1.42, oak)
+    backing.name = "Concealed wall backing | verify substrate"
+    backing.hide_render = L_RETURN and not VIEWS
     B(-0.027, 0.018, 0.085, 0.195, 1.00, 1.37, graphite, 0.003)
     B(0.016, 0.043, 0.08, 0.20, 0.99, 1.38, graphite, 0.007)
     B(0.042, 0.055, 0.121, 0.159, 1.012, 1.358, black, 0.003)
@@ -712,7 +718,7 @@ if POV:  # assumed 2.10 m door heads give the first-person views a familiar scal
 
 window(0.83, 2.57, 0.37, 2.48, 0.06)   # sill/head heights read off the bedroom photo
 window(4.03, 6.82, 0.0, 2.55, 0.08, open_slider=POV)    # slider head read off the living-room photo
-if WARDROBE_OFFICE and VIEWS:  # adjustable solar shade: the west window is now behind the operator
+if WARDROBE_OFFICE and VIEWS:  # adjustable shade for the west window
     B(0.84, 2.56, 7.804, 7.868, 2.408, 2.475, plaster, 0.008)
     hem = 0.40 if NIGHT else 1.24
     B(0.852, 2.548, 7.830, 7.832, hem, 2.42, sheer)
@@ -1119,13 +1125,30 @@ plant(1.45, 3.6, 0.6, 0.12, 0.35, pot_r=0.09, n=5)
 # ---------- bedroom ----------
 # Preserve the door-end hanging bay. Only the wardrobe-office study gives the blind end to the desk.
 desk_width, desk_depth = (1.00, 0.60) if COMPACT_DESK else (1.20, 0.80)
-side_fill = 0 if COMPACT_DESK else 0.02
+side_fill = 0 if COMPACT_DESK or L_RETURN else 0.02
 niche_width = desk_width + 2*side_fill
 niche_end = 0.02+niche_width
-clothes_start = niche_end+0.02
+return_y = 4.02
+clothes_start = 1.48 if L_RETURN else niche_end+0.02
 clothes_mid = (clothes_start+2.28)/2
 sides = ((0, 0.02, 4.6), (niche_end, clothes_start, 4.6), (2.28, 2.3, 4.6)) if WARDROBE_OFFICE else (
     (0, 0.02, 4.6), (0.78, 0.8, 4.53), (1.52, 1.54, 4.53), (2.28, 2.3, 4.6))
+if L_RETURN:
+    # Step the inner bay back beside the seated person's left shoulder. Its walnut ledge meets the desk.
+    sides = ((clothes_start-0.02, clothes_start, 4.60), (2.28, 2.30, 4.60))
+    B(0.82, 0.84, 4.02, 4.28, 0.004, 0.725, oak, 0.002)
+    B(0.84, 1.46, 4.02, 4.25, 0.004, 0.07, smoked, 0.002)
+    B(0.84, 1.46, 4.02, 4.25, 0.07, 0.088, oak, 0.002)
+    B(0.84, 1.46, 4.02, 4.23, 0.38, 0.398, oak, 0.002)
+    for x0, x1, y in ((0.842, 1.166, 4.254), (1.144, 1.458, 4.232)):
+        Bc(x0, x1, y, y+0.017, 0.09, 0.72, oak, 0.002)
+    B(0.82, 1.46, 4.02, 4.28, 0.725, 0.75, walnut, 0.002).name = "Corner ledge | flush with desk"
+    # The upper row turns too. Its last cheek stops above the worktop to admit light from the window.
+    end = return_y+desk_width
+    Bc(0.016, 0.58, 4.599, end, 2.10, 2.126, oak)
+    Bc(0.016, 0.58, 4.6, end, H-0.06, H, oak)
+    Bc(0.560, 0.580, 4.602, end-0.002, 2.130, H-0.064, oak, 0.002)
+    Bc(0.016, 0.58, end, end+0.018, 1.61, H, oak, 0.002)
 for x0, x1, y1 in sides:
     Bc(x0, x1, 4.0, y1, 0, H, oak)                               # sides + dividers
 Bc(0, 2.3, 4.0, 4.02, 0, H, oak)                                 # back
@@ -1135,13 +1158,17 @@ g = random.Random(3)
 cols = (linen_w, linen, dark, sage, denim, clay, fabric)
 if WARDROBE_OFFICE:
     Bc(0.02, 2.28, 4.02, 4.599, 2.10, 2.126, oak)
-    upper_split = niche_end+0.01
-    upper_mids = (0.02+niche_width/2, (upper_split+2.28)/2)
+    high_start = 0.58 if L_RETURN else 0.02
+    upper_split = clothes_start-0.01
+    upper_mids = ((high_start+upper_split)/2 if L_RETURN else 0.02+niche_width/2, (upper_split+2.28)/2)
     for x in upper_mids:
         Bc(x-0.009, x+0.009, 4.02, 4.569, 2.126, H-0.06, oak)
-    breaks = (0.02, upper_mids[0], upper_split, upper_mids[1], 2.28)
+    breaks = (high_start, upper_mids[0], upper_split, upper_mids[1], 2.28)
     for x0, x1 in zip(breaks, breaks[1:]):
         Bc(x0+0.002, x1-0.002, 4.578, 4.598, 2.130, H-0.064, oak, 0.002)
+    if L_RETURN:
+        group(-4.0, return_y+niche_end, -math.pi/2)
+        PARENT.name = "Return | blind and shelf light"
     # The blind hangs in front of both the shelves and the screen, clear of the keys.
     Bc(0.024, niche_end-0.004, 4.500, 4.578, 2.029, 2.10, oak, 0.004)
     blind_hem = 0.777 if OFF_DUTY else 2.012
@@ -1158,12 +1185,15 @@ if WARDROBE_OFFICE:
             wash.energy, wash.use_temperature, wash.temperature = 7, True, 3200
             fixture = bpy.data.objects.new(wash.name, wash)
             scene.collection.objects.link(fixture)
-            fixture.location, fixture.rotation_euler.x = (upper_mids[0], 4.462, light_z-0.007), -0.22
+            fixture.parent = PARENT
+            fixture.location, fixture.rotation_euler.x = (0.02+niche_width/2, 4.462, light_z-0.007), -0.22
+    if L_RETURN:
+        ungroup()
     Bc(clothes_mid-0.01, clothes_mid+0.01, 4.02, 4.53, 0.06, 2.10, oak)
     Bc(clothes_mid+0.01, 2.28, 4.022, 4.515, 0.26, 0.28, oak)
     rails = ((clothes_start, clothes_mid-0.01), (clothes_mid+0.01, 2.28))
     Bc(clothes_start, clothes_mid-0.01, 4.29, 4.31, 1.00, 1.02, alu)
-    for j in range(5):                                          # folded trousers on the lower short-hang rail
+    for j in range(4 if L_RETURN else 5):                       # folded trousers on the lower short-hang rail
         x = clothes_start+0.03 + j*0.082
         Bc(x, x+0.042, 4.11, 4.46, 0.38+j%2*0.04, 1.025, cols[j], 0.008)
     leaves = ((clothes_start, clothes_mid+0.016, 4.57), (clothes_mid-0.016, 2.28, 4.545))
@@ -1207,12 +1237,17 @@ panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51,
 nodes = panel_oak.node_tree.nodes
 panel_oak.node_tree.links.new(nodes.new("ShaderNodeNewGeometry").outputs["Position"], nodes["Mapping"].inputs["Vector"])
 niche_oak = panel_oak
-if WARDROBE_OFFICE:
+if WARDROBE_OFFICE and not L_RETURN:
     niche_oak = panel_oak.copy()
     niche_oak.name = "Niche | vertical oak on return wall"
     niche_oak.node_tree.nodes["Mapping"].inputs["Scale"].default_value = (45, 2, 1.4)
 if FITTED_OFFICE and VIEWS:
+    if L_RETURN:
+        group(-4.0, return_y+niche_end, -math.pi/2)
+        PARENT.name = "Return | six shirt cubbies"
     shirt_shelves(niche_width)
+    if L_RETURN:
+        ungroup()
 if WINDOW_WARDROBE:
     window_cabinet, window_hinge = window_wardrobe()
 
@@ -1274,16 +1309,22 @@ if NIGHT:
 ungroup()
 
 desk_wall, desk_dir, desk_y0 = (7.44, -1, 4.72) if LIVING_OFFICE else (0, 1, 6.60)
-if WARDROBE_OFFICE:
+if L_RETURN:
+    group(0, return_y)
+elif WARDROBE_OFFICE:
     group(niche_end-side_fill, 4.02, math.pi/2)
 else:
     group(desk_wall, desk_y0, math.pi if LIVING_OFFICE else 0)
 desk_anchor = PARENT
 desk_anchor.name = "Office | wardrobe niche" if WARDROBE_OFFICE else "Office | between fridge and sofa" if LIVING_OFFICE else "Office | window end"
+if L_RETURN:
+    desk_anchor.name = "Office | perpendicular return"
 panel_bay(0.015, 5 if COMPACT_DESK else 6, B if LIVING_OFFICE else Bc, niche_oak)
 top_front = 0.02+desk_depth
 desk = B(0.12, top_front, 0, desk_width, 0.725, 0.75, walnut, 0.003)
 desk.name = "Fitted walnut | 100 x 60" if COMPACT_DESK else "MITTZON | worktop"
+if L_RETURN:
+    desk.name = "Fitted walnut | 120 x 80 return"
 cable_strip = B(0.02, 0.12, 0, desk_width, 0.725, 0.75, walnut if FITTED_OFFICE else white, 0.003)
 cable_strip.name = "Desk | rear cable strip"
 B(0.047, 0.097, desk_width/2-0.20, desk_width/2+0.05, 0.75, 0.752, dark)
@@ -1292,8 +1333,15 @@ if FITTED_OFFICE:
     if side_fill:
         for lo, hi in ((-side_fill, 0), (desk_width, desk_width+side_fill)):
             B(0.02, 0.58, lo, hi, 0.725, 0.75, walnut, 0.001).name = "Scribed walnut return"
-    for lo, hi in ((-side_fill, 0.061), (desk_width-0.061, desk_width+side_fill)):
-        B(0.02, 0.58, lo, hi, 0.668, 0.696, smoked, 0.002).name = "Carcass | side ledger"
+    if L_RETURN:
+        # No outer cheek below the desktop: all three concealed brackets root into the long wall.
+        B(-0.085, 0, 0.025, desk_width-0.025, 0.49, 0.726, oak).name = "Return | bracket backing (verify wall)"
+        for ly in (0.036, desk_width/2, desk_width-0.036):
+            B(-0.02, 0.045, ly-0.022, ly+0.022, 0.53, 0.723, graphite, 0.002)
+        B(0.045, top_front-0.025, desk_width/2-0.015, desk_width/2+0.015, 0.696, 0.725, graphite, 0.002)
+    else:
+        for lo, hi in ((-side_fill, 0.061), (desk_width-0.061, desk_width+side_fill)):
+            B(0.02, 0.58, lo, hi, 0.668, 0.696, smoked, 0.002).name = "Carcass | side ledger"
     B(0.014, 0.045, 0.024, desk_width-0.024, 0.692, 0.725, smoked, 0.002).name = "Carcass | rear ledger"
     for ly in (0.036, desk_width-0.036):
         B(0.045, top_front-0.025, ly-0.015, ly+0.015, 0.696, 0.725, graphite, 0.002).name = "Top | inset steel bearer"
@@ -1312,6 +1360,8 @@ else:
 mini_back = 0.105 if COMPACT_DESK else 0.13
 B(mini_back, mini_back+0.13, desk_width-0.16, desk_width-0.03, 0.75, 0.80, alu, 0.01)
 offset = -0.065 if COMPACT_DESK else (0.14 if WARDROBE_OFFICE else 0)
+if L_RETURN:
+    offset = 0.04
 if WARDROBE_OFFICE:
     group(0, offset)
 if COMPACT_DESK:
@@ -1370,7 +1420,13 @@ assert pillow.matrix_world.translation.x > mattress.matrix_world.translation.x >
 assert (mattress.dimensions - Vector((2.0, BED/100, 0.18))).length < 1e-4
 assert abs(mattress.location.z + mattress.dimensions.z/2 - 0.32) < 1e-4
 chair_pts = [o.matrix_world @ Vector(v) for o in chair.children_recursive if o.type == "MESH" for v in o.bound_box]
-if WARDROBE_OFFICE:
+if L_RETURN:
+    corners = [o.matrix_world @ Vector(v) for o in (desk, cable_strip) for v in o.bound_box]
+    front, end = max(v.x for v in corners), max(v.y for v in corners)
+    assert abs(front-min(v.x for v in corners)-desk_depth) < 1e-4 and abs(end-min(v.y for v in corners)-desk_width) < 1e-4
+    assert abs(end-wardrobe_face-0.62) < 1e-4 and abs(min(v.y for v in corners)-return_y) < 1e-4
+    assert max(p.y for p in chair_pts) < bed_start and min(p.y for p in chair_pts) > 4.28 and max(p.x for p in chair_pts) < clothes_start-0.02
+elif WARDROBE_OFFICE:
     corners = [o.matrix_world @ Vector(v) for o in (desk, cable_strip) for v in o.bound_box]
     nose = max(v.y for v in corners)
     assert abs(nose-min(v.y for v in corners)-desk_depth) < 1e-4
@@ -1396,9 +1452,12 @@ if FITTED_OFFICE:
     if VIEWS:
         screen_group = bpy.data.objects["Display | arm-mounted panel and light bar"]
         bounds = [o.matrix_world @ Vector(v) for o in screen_group.children_recursive if o.type == "MESH" for v in o.bound_box]
-        assert max(p.y for p in bounds) < 4.534 and max(p.z for p in bounds) < 1.61
-        assert min(p.x for p in bounds) > 0.02 and max(p.x for p in bounds) < niche_end
-if COMPACT_DESK:
+        if L_RETURN:
+            assert max(p.x for p in bounds) < 0.534 and return_y < min(p.y for p in bounds) < max(p.y for p in bounds) < return_y+desk_width
+        else:
+            assert max(p.y for p in bounds) < 4.534 and min(p.x for p in bounds) > 0.02 and max(p.x for p in bounds) < niche_end
+        assert max(p.z for p in bounds) < 1.61
+if COMPACT_DESK or L_RETURN:
     assert bpy.data.objects.get("Window wardrobe | 60 x 60") is None
     for x, y in ((0.08, 7.25), (0.32, 7.45), (0.60, 7.74)):
         hit, p, *_ = scene.ray_cast(dg, Vector((x, y, 2.0)), Vector((0, 0, -1)))
@@ -1554,7 +1613,7 @@ scene.view_settings.look = "AgX - Medium High Contrast"
 r.image_settings.file_format = "PNG"
 r.use_stamp_filename = False  # keep the .blend path (and the user's home folder) out of the PNG metadata
 shots = {"render_topdown" if TOP else "render_isometric": None}
-if (WINDOW_WARDROBE or COMPACT_DESK) and TOP:
+if (WINDOW_WARDROBE or COMPACT_DESK or L_RETURN) and TOP:
     shots["render_bedroom_topdown"] = None
 if VIEWS:
     scene.view_settings.exposure = 1.0
@@ -1623,6 +1682,9 @@ if VIEWS:
             if WINDOW_WARDROBE:
                 poses = (("01_window_wardrobe", (2.85, 4.75), (0.77, 7.38, 1.29)),
                          ("02_hanging_bay", (0.97, 5.78), (0.37, 7.40, 1.35)))
+            if L_RETURN:
+                poses = (("01_l_return", (2.80, 7.45), (0.91, 4.56, 1.12)),
+                         ("02_side_wall", (2.94, 5.10), (0.20, 4.72, 1.15)))
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
             z = None
@@ -1660,6 +1722,7 @@ for name, pose in shots.items():
         scene.frame_set(pov_frames[name])
         if WARDROBE_OFFICE:                                     # same horizontal field; include upper cupboards and chair feet
             width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4),
+                             "01_l_return": (5, 4), "02_side_wall": (1, 1),
                              "01_window_wardrobe": (1, 1), "03_window_corner": (1, 1), "02_hanging_bay": (4, 5)}.get(name, (3, 2))
             r.resolution_y = r.resolution_x * height // width
     elif pose:
@@ -1676,7 +1739,7 @@ for name, pose in shots.items():
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
-    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe") and not PREVIEW and not SUF:
+    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe", "01_l_return") and not PREVIEW and not SUF:
         r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")

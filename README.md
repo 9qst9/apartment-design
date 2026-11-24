@@ -1,4 +1,16 @@
-# After rain — 100 × 60 cm fitted bedroom desk
+# After rain — the 120 × 80 cm desk turns the corner
+
+![Straight and L-shaped desk plans at the same scale, with a standing view of the return](renders/l-return/overview.jpg)
+
+**[L-shaped workstation gallery](renders/l-return/gallery.html)** · [Working plan](renders/l-return/render_bedroom_topdown.png) · [Chair parked](renders/l-return/render_bedroom_topdown_off_duty.png).
+
+The wardrobe still runs along the bedroom entry wall. A legless 120 × 80 cm walnut desk runs along the perpendicular left wall, with a shallow walnut ledge joining the two at desk height. The 120 cm length starts 58 cm behind the wardrobe front and ends 62 cm beyond it. The wall-mounted 34″ screen, oak panels, six shirt cubbies and woven blind turn with the workstation; the window lights the screen from the side. The chair pocket leaves about 80 cm for full-depth clothes storage, versus 124 cm in the straight compact layout. Bed, window corner and living room are unchanged.
+
+The outside desk corner is about 47 cm from the bed platform even with the chair parked. The straight 100 × 60 option instead leaves about 58 cm to the chair in use, or 83 cm to the desk when parked. These are modeled furniture-to-furniture distances, not guaranteed clearance around a person.
+
+Use `--l-return --top` for both plans or `--l-return --pov` for the standing views. Add `--off-duty` to park the Mirra and lower the monitor blind, or `--night` for evening lighting. Files go to `renders/l-return/`; the daytime standing run saves `l-return.blend`. Supports are a joinery concept; have the wall backing and cantilever checked before fabrication.
+
+## Previous option: 100 × 60 cm straight desk
 
 ![Previous and current bedroom plans at the same scale, with the smaller fitted desk shown at eye level](renders/compact-desk/overview.jpg)
 
