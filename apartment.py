@@ -11,6 +11,7 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       use --compact-desk for a 100 × 60 cm fitted worktop with the window corner left clear
       use --l-return for a 120 × 80 cm desk returning along the left wall at 90 degrees to the wardrobe
       use --window-wardrobe to add a hanging cabinet opposite the fitted desk; --wardrobe-open shows its doors open
+      use --peninsula=4 or --peninsula=6 to replace the round dining table with an integrated kitchen peninsula and tall vitrine
       blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
       add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
@@ -44,12 +45,19 @@ if OFF_DUTY and not WARDROBE_OFFICE:
     raise ValueError("--off-duty is the closing detail of the wardrobe office")
 if OFFICE_STUDY and WALK:
     raise ValueError("The alternative office layouts use still cameras, not the window-desk walkthrough")
-POV = "--pov" in sys.argv or (OFFICE_STUDY and "--views" in sys.argv)
+OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" in a)
+PENINSULA = int(OPT.get("peninsula", 0))
+if PENINSULA not in (0, 4, 6):
+    raise ValueError("--peninsula must be 4 or 6 (seat count)")
+if PENINSULA and LIVING_OFFICE:
+    raise ValueError("--peninsula occupies the wall between the fridge and sofa; omit --living-office")
+if PENINSULA and WALK:
+    raise ValueError("The peninsula layouts use still cameras, not the window-desk walkthrough")
+POV = "--pov" in sys.argv or ((OFFICE_STUDY or PENINSULA) and "--views" in sys.argv)
 if POV and (TOP or WALK):
     raise ValueError("Use --pov on its own or with --night, not with --top or --walk")
 VIEWS = "--views" in sys.argv or WALK or POV  # full-height walls + ceiling
 NIGHT = "--night" in sys.argv
-OPT = dict(a[2:].split("=", 1) for a in sys.argv if a.startswith("--") and "=" in a)
 BED = int(OPT.get("bed", 160))
 if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
@@ -68,6 +76,8 @@ elif COMPACT_DESK:
     layout_dir = "compact-desk"
 elif L_RETURN:
     layout_dir = "l-return"
+if PENINSULA:
+    layout_dir = f"peninsula-{PENINSULA}"
 REN = os.path.join(OUT, "renders", layout_dir)
 os.makedirs(REN, exist_ok=True)
 H = 2.85  # from the sales listings; the photos agree (2.7 read too low)
@@ -447,6 +457,39 @@ def dining_chair(x, y, rz):  # oak underframe, oat upholstery; faces local +X
     me.from_pydata(verts, [], [(3,2,1,0), *faces, tuple(range(len(verts)-4, len(verts)))])
     obj(me, linen, (0, 0, 0), bevel=0.012, smooth=True)
     ungroup()
+
+
+def counter_stool(x, y, rz, wood):  # counter-height stool (64 cm seat) with curved wood back rail; faces local +X
+    group(x, y, rz)
+    stool = PARENT
+    stool.name = "Counter stool"
+    for lx, half, h in ((-0.165, 0.165, 0.812), (0.165, 0.175, 0.580)):
+        for ly in (-half, half):
+            B(lx - 0.014, lx + 0.014, ly - 0.014, ly + 0.014, 0.002, h, wood, 0.004)
+    for a in ((0.154, 0.176, -0.175, 0.175), (-0.176, -0.154, -0.165, 0.165),
+              (-0.165, 0.165, -0.180, -0.160), (-0.165, 0.165, 0.160, 0.180)):
+        B(*a, 0.205, 0.228, wood, 0.003)                        # perimeter footrest stretchers
+    B(-0.175, 0.175, -0.185, 0.185, 0.555, 0.585, wood, 0.004)  # under-seat apron
+    B(-0.195, 0.195, -0.210, 0.210, 0.585, 0.640, linen, 0.025, True)
+    for name, mat, deg, r0, r1, z0, z1, drop0, drop1, bev in (
+        ("Stool back cushion", linen, 70, 0.182, 0.226, 0.745, 0.892, 0.045, 0.095, 0.010),
+        ("Stool wood rail", wood, 76, 0.226, 0.246, 0.805, 0.840, 0.055, 0.060, 0.004),
+    ):
+        verts, faces = [], []
+        for i in range(25):
+            t = i / 12 - 1
+            a = math.radians(deg) * t
+            for r, h, d in ((r0, z0, drop0), (r1, z0, drop0), (r1, z1, drop1), (r0, z1, drop1)):
+                verts.append((-r * math.cos(a), r * math.sin(a), h - d * t * t))
+            if i:
+                for j in range(4):
+                    k, e = 4 * (i - 1), (j + 1) % 4
+                    faces.append((k + j, k + e, k + 4 + e, k + 4 + j))
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], [(3, 2, 1, 0), *faces, tuple(range(len(verts) - 4, len(verts)))])
+        obj(me, mat, (0, 0, 0), bevel=bev, smooth=True)
+    ungroup()
+    return stool
 
 
 def lounge_chair(x, y, rz):  # slab-sided oak lounge chair; faces local +X
@@ -886,53 +929,55 @@ if NIGHT:
     light((6.70, sofa_y, H - 0.025), "SPOT", 15, 2900, 0.06, aim=(7.42, sofa_y, 1.52), cone=72)
 
 # ---------- dining ----------
-# Ø90 table 13 cm from the developer plan's spot (5.73, 3.28): 89 cm to the entrance unit, 77 cm past
-# the fridge, 95 cm to the sofa, 1.5 m to the coffee table, 1.17 m to the TV-wall console corner.
-DX, DY, ROT = 5.6, 3.3, 30
-foot = CYL(DX, DY, 0.002, 0.71, 0.22, cast, r2=0.135, seg=8)
-for face in foot.data.polygons:
-    face.use_smooth = False                                    # keep the cast facets legible
-CYL(DX, DY, 0.71, 0.745, 0.45, oak, seg=80)
-for k in ((1, 3) if LIVING_OFFICE else range(4)):  # opposing seats at 120°/300° leave the desk side free
-    t = math.radians(ROT + 90 * k)
-    dining_chair(DX + 0.45 * math.cos(t), DY + 0.45 * math.sin(t), t + math.pi)
-CYL(DX, DY, 0.745, 0.77, 0.055, dark)
-vessel(DX, DY, 0.77, [(0.054, 0), (0.105, 0.019), (0.128, 0.048), (0.121, 0.05), (0.048, 0.012)], ceramic)
-pendant = lantern(DX, DY, 1.757, 0.174, sz=0.26, watts=14, k=2850)
-pendant[0].data.materials[0] = kelvin(M("pendant | opal lens", (0.90, 0.90, 0.87), 0.34), 3000, 1.15)
-rim = M("pendant | smoked glass", (0.83, 0.80, 0.74), 0.07, {"Transmission Weight": 1.0, "IOR": 1.47})
-shade = vessel(DX, DY, 1.698, [(0.19, 0), (0.215, 0.011), (0.223, 0.037), (0.221, 0.077),
-               (0.209, 0.098), (0.201, 0.101), (0.195, 0.095), (0.212, 0.071),
-               (0.212, 0.038), (0.203, 0.020), (0.19, 0.008)], rim)
-shade.visible_shadow = False
-pendant += [shade, CYL(DX, DY, 1.799, 1.811, 0.198, graphite), CYL(DX, DY, H-0.026, H, 0.094, dark)]
-for x in (DX-0.068, DX+0.068):
-    pendant.append(CYL(x, DY, 1.811, H-0.026, 0.0018, black, seg=8))
+pendant = []
+if not PENINSULA:
+    # Ø90 table 13 cm from the developer plan's spot (5.73, 3.28): 89 cm to the entrance unit, 77 cm past
+    # the fridge, 95 cm to the sofa, 1.5 m to the coffee table, 1.17 m to the TV-wall console corner.
+    DX, DY, ROT = 5.6, 3.3, 30
+    foot = CYL(DX, DY, 0.002, 0.71, 0.22, cast, r2=0.135, seg=8)
+    for face in foot.data.polygons:
+        face.use_smooth = False                                    # keep the cast facets legible
+    CYL(DX, DY, 0.71, 0.745, 0.45, oak, seg=80)
+    for k in ((1, 3) if LIVING_OFFICE else range(4)):  # opposing seats at 120°/300° leave the desk side free
+        t = math.radians(ROT + 90 * k)
+        dining_chair(DX + 0.45 * math.cos(t), DY + 0.45 * math.sin(t), t + math.pi)
+    CYL(DX, DY, 0.745, 0.77, 0.055, dark)
+    vessel(DX, DY, 0.77, [(0.054, 0), (0.105, 0.019), (0.128, 0.048), (0.121, 0.05), (0.048, 0.012)], ceramic)
+    pendant = lantern(DX, DY, 1.757, 0.174, sz=0.26, watts=14, k=2850)
+    pendant[0].data.materials[0] = kelvin(M("pendant | opal lens", (0.90, 0.90, 0.87), 0.34), 3000, 1.15)
+    rim = M("pendant | smoked glass", (0.83, 0.80, 0.74), 0.07, {"Transmission Weight": 1.0, "IOR": 1.47})
+    shade = vessel(DX, DY, 1.698, [(0.19, 0), (0.215, 0.011), (0.223, 0.037), (0.221, 0.077),
+                   (0.209, 0.098), (0.201, 0.101), (0.195, 0.095), (0.212, 0.071),
+                   (0.212, 0.038), (0.203, 0.020), (0.19, 0.008)], rim)
+    shade.visible_shadow = False
+    pendant += [shade, CYL(DX, DY, 1.799, 1.811, 0.198, graphite), CYL(DX, DY, H-0.026, H, 0.094, dark)]
+    for x in (DX-0.068, DX+0.068):
+        pendant.append(CYL(x, DY, 1.811, H-0.026, 0.0018, black, seg=8))
 
-# One seasonally changeable stem on a display ledge; the table and the rest of the plaster stay bare.
-ledge_y, ledge_top = (4.12, 1.735) if LIVING_OFFICE else (DY, 1.13)
-ledge = B(7.21, 7.44, ledge_y - 0.49, ledge_y + 0.49, ledge_top - 0.035, ledge_top, smoked, 0.004)
-vase = vessel(7.32, ledge_y + 0.18, ledge_top, [(0.050, 0), (0.075, 0.045), (0.079, 0.115),
-              (0.040, 0.177), (0.029, 0.220), (0.022, 0.220), (0.025, 0.18), (0.035, 0.027)], graphite)
-twig = bpy.data.curves.new("Winter stem", "CURVE")
-twig.dimensions, twig.resolution_u, twig.bevel_depth = "3D", 8, 0.005
-for points in (((0, 0, .16), (.01, -.025, .28), (-.01, -.14, .42), (0, -.19, .56), (.025, -.32, .66)),
-               ((-.01, -.14, .42), (.02, -.24, .45), (.03, -.34, .51)),
-               ((0, -.19, .56), (-.015, -.16, .61), (-.025, -.18, .70))):
-    spline = twig.splines.new("BEZIER")
-    spline.bezier_points.add(len(points)-1)
-    for i, (p, co) in enumerate(zip(spline.bezier_points, points)):
-        p.co, p.radius = co, 1 - 0.88 * i / (len(points)-1)
-        p.handle_left_type = p.handle_right_type = "AUTO"
-stem = bpy.data.objects.new("Winter stem", twig)
-scene.collection.objects.link(stem)
-stem.parent = vase
-twig.materials.append(bark)
-if LIVING_OFFICE and TOP:  # overhead shelf would conceal the workstation on the plan
-    for o in (ledge, vase, stem):
-        o.hide_render = True
-if NIGHT:
-    light((6.81, ledge_y, H - 0.025), "SPOT", 24, 2800, 0.04, aim=(7.36, ledge_y, ledge_top + 0.24), cone=46)
+    # One seasonally changeable stem on a display ledge; the table and the rest of the plaster stay bare.
+    ledge_y, ledge_top = (4.12, 1.735) if LIVING_OFFICE else (DY, 1.13)
+    ledge = B(7.21, 7.44, ledge_y - 0.49, ledge_y + 0.49, ledge_top - 0.035, ledge_top, smoked, 0.004)
+    vase = vessel(7.32, ledge_y + 0.18, ledge_top, [(0.050, 0), (0.075, 0.045), (0.079, 0.115),
+                  (0.040, 0.177), (0.029, 0.220), (0.022, 0.220), (0.025, 0.18), (0.035, 0.027)], graphite)
+    twig = bpy.data.curves.new("Winter stem", "CURVE")
+    twig.dimensions, twig.resolution_u, twig.bevel_depth = "3D", 8, 0.005
+    for points in (((0, 0, .16), (.01, -.025, .28), (-.01, -.14, .42), (0, -.19, .56), (.025, -.32, .66)),
+                   ((-.01, -.14, .42), (.02, -.24, .45), (.03, -.34, .51)),
+                   ((0, -.19, .56), (-.015, -.16, .61), (-.025, -.18, .70))):
+        spline = twig.splines.new("BEZIER")
+        spline.bezier_points.add(len(points)-1)
+        for i, (p, co) in enumerate(zip(spline.bezier_points, points)):
+            p.co, p.radius = co, 1 - 0.88 * i / (len(points)-1)
+            p.handle_left_type = p.handle_right_type = "AUTO"
+    stem = bpy.data.objects.new("Winter stem", twig)
+    scene.collection.objects.link(stem)
+    stem.parent = vase
+    twig.materials.append(bark)
+    if LIVING_OFFICE and TOP:  # overhead shelf would conceal the workstation on the plan
+        for o in (ledge, vase, stem):
+            o.hide_render = True
+    if NIGHT:
+        light((6.81, ledge_y, H - 0.025), "SPOT", 24, 2800, 0.04, aim=(7.36, ledge_y, ledge_top + 0.24), cone=46)
 
 # ---------- kitchen ----------
 fumed = M("kitchen | rift-cut smoked oak", (0.235, 0.193, 0.156), 0.56,
@@ -1040,6 +1085,137 @@ scene.collection.objects.link(fixture)
 fixture.location, fixture.rotation_euler.x = (5.895, 1.033, H - 0.021), -0.25
 if NIGHT:
     light((3.70, 1.20, H - 0.02), "SPOT", 30, 2700, 0.03, aim=(3.70, 1.20, 0), cone=100)   # hall downlight
+
+if PENINSULA:
+    # Integrated counter-height (92 cm) peninsula + ceiling-height fumed-oak vitrine flush with the fridge column.
+    # Keeps the existing two-tone L-kitchen intact; only the round dining table and display ledge give way.
+    pen_stone = M("peninsula | honed limestone", (0.76, 0.72, 0.65), 0.42,
+                  noise=((0.82, 0.79, 0.73), (12, 12, 12), 0.005))
+    vitrine_glass = M("vitrine | smoked bronze glass", (0.06, 0.05, 0.04), 0.03, {"Metallic": 0.25})
+    vn, vl = vitrine_glass.node_tree.nodes, vitrine_glass.node_tree.links
+    vclear, vback_clear = vn.new("ShaderNodeBsdfTransparent"), vn.new("ShaderNodeBsdfTransparent")
+    vlw, vmix, vback = vn.new("ShaderNodeLayerWeight"), vn.new("ShaderNodeMixShader"), vn.new("ShaderNodeMixShader")
+    vclear.inputs["Color"].default_value = (0.64, 0.58, 0.51, 1)
+    vlw.inputs["Blend"].default_value = 0.22                    # keep interior readable at steep grazing angles
+    vl.new(vlw.outputs["Fresnel"], vmix.inputs[0])
+    vl.new(vclear.outputs[0], vmix.inputs[1])
+    vl.new(vn["Principled BSDF"].outputs[0], vmix.inputs[2])
+    vl.new(vn.new("ShaderNodeNewGeometry").outputs["Backfacing"], vback.inputs[0])
+    vl.new(vmix.outputs[0], vback.inputs[1])
+    vl.new(vback_clear.outputs[0], vback.inputs[2])
+    vl.new(vback.outputs[0], vn["Material Output"].inputs["Surface"])
+
+    pen_y0, pen_y1 = 2.95, 3.80
+    pen_yc = (pen_y0 + pen_y1) / 2
+    pen_wall = 6.84                                            # flush with fridge front (6.84..7.44)
+    pen_out = 5.44 if PENINSULA == 4 else 4.94                 # 140 cm (4 seats) or 190 cm (6 seats) projection
+    stool_xs = (5.84, 6.44) if PENINSULA == 4 else (5.32, 5.90, 6.48)
+    pendant_xs = (5.74, 6.14, 6.54) if PENINSULA == 4 else (5.26, 5.68, 6.10, 6.52)
+
+    # Tall joinery column flush with the fridge (Y = 2.45..3.80, X = 6.84..7.44): fluted lower base + vitrine + end shelves.
+    B(6.89, 7.44, 2.45, 3.76, 0, 0.10, dark)                   # continuous recessed plinth
+    B(6.86, 7.44, 2.45, 3.78, 0.10, 0.885, smoked)             # recessed dark backing behind vertical flutes
+    for i in range(41):
+        y = 2.46 + i * 0.032
+        if y + 0.022 <= 3.78:
+            B(6.84, 6.862, y, y + 0.022, 0.10, 0.885, fumed, 0.002)
+    for i in range(18):
+        x = 6.86 + i * 0.032
+        if x + 0.022 <= 7.43:
+            B(x, x + 0.022, 3.778, 3.80, 0.10, 0.885, fumed, 0.002)
+
+    # Upper joinery carcass (z = 0.885..H): open living-facing shelves (Y = 3.52..3.80) + smoked-glass vitrine (Y = 2.45..3.50).
+    for a in ((7.42, 7.44, 2.45, 3.80, 0.885, H - 0.024),      # north-wall cheek
+              (6.84, 6.86, 3.50, 3.80, 0.885, H - 0.024),      # open-shelf outer stile
+              (6.84, 7.44, 3.50, 3.52, 0.885, H - 0.024),      # divider between open shelves and vitrine
+              (6.84, 7.44, 2.45, 2.47, 0.885, H - 0.024),      # fridge-side cheek
+              (7.22, 7.42, 2.47, 3.50, 0.885, H - 0.024),      # vitrine back panel (36 cm clear display depth)
+              (6.84, 7.44, 2.45, 3.80, H - 0.024, H),          # top fascia (no z-fighting in --top)
+              (6.84, 7.22, 2.47, 3.50, 0.885, 0.920)):         # vitrine bottom sill aligned with tabletop
+        B(*a, fumed, 0.002)
+    for z in (0.885, 1.24, 1.94, 2.29, 2.60):                  # open living-facing shelves (tall 68 cm bay for winter stem)
+        B(6.86, 7.42, 3.52, 3.80, z, z + 0.020, fumed, 0.002)
+    for z in (1.32, 1.72, 2.12, 2.48):                         # vitrine display shelves
+        B(6.88, 7.22, 2.47, 3.50, z, z + 0.020, fumed, 0.002)
+
+    # Slim matte-black framed bronze-glass vitrine doors (two equal leaves; vertical seam near peninsula edge).
+    for y0, y1 in ((2.465, 2.978), (2.982, 3.498)):
+        for a in ((6.84, 6.86, y0, y0 + 0.018, 0.922, H - 0.026),
+                  (6.84, 6.86, y1 - 0.018, y1, 0.922, H - 0.026),
+                  (6.84, 6.86, y0, y1, 0.922, 0.940),
+                  (6.84, 6.86, y0, y1, H - 0.044, H - 0.026)):
+            B(*a, black, 0.001)
+        pane = B(6.849, 6.852, y0 + 0.016, y1 - 0.016, 0.940, H - 0.044, vitrine_glass)
+        pane.visible_shadow = False
+
+    # Warm concealed vertical shelf LEDs tucked behind the front stiles (indirect architectural wash, no raw tube glare).
+    if VIEWS:
+        for bx, by in ((6.864, 2.474), (6.864, 3.488), (6.864, 3.776)):
+            B(bx, bx + 0.010, by, by + 0.010, 0.94, H - 0.04, strip).visible_camera = False
+        for name, loc, rot, sx, sy, watts in (
+            ("Vitrine | interior wash", (6.92, 2.98, 1.85), (0, -math.pi / 2, 0), 1.70, 0.92, 18 if NIGHT else 14),
+            ("Open shelves | wash", (7.14, 3.74, 1.85), (-math.pi / 2, 0, 0), 0.48, 1.70, 10 if NIGHT else 8),
+        ):
+            al = bpy.data.lights.new(name, "AREA")
+            al.shape, al.size, al.size_y = "RECTANGLE", sx, sy
+            al.energy, al.use_temperature, al.temperature = watts, True, 3000
+            ao = bpy.data.objects.new(name, al)
+            scene.collection.objects.link(ao)
+            ao.location, ao.rotation_euler = loc, rot
+            ao.visible_camera = False
+
+    # Styling: keep the signature winter stem in the tall open bay + minimal stoneware & glassware in the vitrine.
+    vase = vessel(7.16, 3.66, 1.26, [(0.044, 0), (0.066, 0.040), (0.070, 0.102),
+                  (0.035, 0.156), (0.025, 0.194), (0.019, 0.194), (0.022, 0.158), (0.031, 0.024)], graphite)
+    twig = bpy.data.curves.new("Winter stem", "CURVE")
+    twig.dimensions, twig.resolution_u, twig.bevel_depth = "3D", 8, 0.004
+    for points in (((0, 0, .14), (-.02, .01, .24), (-.10, .02, .36), (-.15, .01, .47), (-.22, .02, .56)),
+                   ((-.10, .02, .36), (-.18, .03, .39), (-.24, .03, .44)),
+                   ((-.15, .01, .47), (-.13, -.01, .52), (-.15, -.02, .59))):
+        spline = twig.splines.new("BEZIER")
+        spline.bezier_points.add(len(points) - 1)
+        for i, (p, co) in enumerate(zip(spline.bezier_points, points)):
+            p.co, p.radius = co, 1 - 0.88 * i / (len(points) - 1)
+            p.handle_left_type = p.handle_right_type = "AUTO"
+    stem = bpy.data.objects.new("Winter stem", twig)
+    scene.collection.objects.link(stem)
+    stem.parent = vase
+    twig.materials.append(bark)
+    for i, mat in enumerate((books[0], books[3])):
+        B(6.95, 7.16, 3.58, 3.74, 0.905 + i * 0.028, 0.933 + i * 0.028, mat, 0.002)
+    vessel(7.25, 3.66, 1.96, [(0.048, 0), (0.078, 0.052), (0.065, 0.128), (0.056, 0.130), (0.044, 0.018)], clay)
+    vessel(7.04, 3.66, 2.31, [(0.040, 0), (0.068, 0.024), (0.076, 0.058), (0.068, 0.060), (0.036, 0.012)], ceramic)
+    for gy in (2.68, 2.80, 2.92):                              # tall glasses + carafe inside vitrine
+        CYL(7.04, gy, 1.34, 1.50, 0.032, glass, r2=0.028, seg=24).visible_shadow = False
+    vessel(7.05, 3.24, 1.34, [(0.048, 0), (0.062, 0.065), (0.034, 0.185), (0.040, 0.235), (0.034, 0.235), (0.044, 0.015)], glass).visible_shadow = False
+    vessel(7.05, 2.78, 1.74, [(0.055, 0), (0.105, 0.030), (0.115, 0.065), (0.108, 0.066), (0.050, 0.014)], ceramic)
+    vessel(7.05, 3.22, 1.74, [(0.044, 0), (0.068, 0.042), (0.064, 0.095), (0.038, 0.115), (0.032, 0.112), (0.038, 0.014)], dark)
+    vessel(7.05, 2.96, 2.14, [(0.046, 0), (0.082, 0.048), (0.072, 0.112), (0.064, 0.114), (0.042, 0.014)], ceramic)
+
+    # Peninsula slab + solid fumed-oak waterfall end leg (0.92 m counter height, open underneath for opposing stools).
+    pen_waterfall = B(pen_out, pen_out + 0.045, pen_y0, pen_y1, 0.002, 0.920, fumed, 0.003)
+    pen_waterfall.name = "Peninsula | waterfall oak end"
+    pen_top = B(pen_out + 0.045, pen_wall + 0.04, pen_y0, pen_y1, 0.885, 0.920, pen_stone, 0.002)
+    pen_top.name = f"Peninsula | {PENINSULA}-seat honed limestone top"
+    B(pen_out + 0.045, pen_wall, pen_y0 + 0.14, pen_y1 - 0.14, 0.850, 0.885, graphite, 0.002)  # recessed steel bearer
+    pen_cx = (pen_out + 0.045 + pen_wall) / 2
+    CYL(pen_cx, pen_yc, 0.920, 0.945, 0.055, dark)             # ceramic bowl carried over from the round table
+    vessel(pen_cx, pen_yc, 0.945, [(0.054, 0), (0.105, 0.019), (0.128, 0.048), (0.121, 0.05), (0.048, 0.012)], ceramic)
+
+    pen_stools = []
+    for sx in stool_xs:
+        pen_stools.append(counter_stool(sx, pen_y0 - 0.06, math.pi / 2, fumed))
+        pen_stools.append(counter_stool(sx, pen_y1 + 0.06, -math.pi / 2, fumed))
+
+    # Matte-black ceiling track + slim cylindrical black pendant tubes along peninsula centreline.
+    pendant.append(B(pendant_xs[0] - 0.18, pendant_xs[-1] + 0.18, pen_yc - 0.016, pen_yc + 0.016, H - 0.018, H, black, 0.002))
+    for px in pendant_xs:
+        pendant.append(CYL(px, pen_yc, 2.02, H - 0.018, 0.002, black, seg=8))
+        pendant.append(CYL(px, pen_yc, 1.72, 2.02, 0.018, black, seg=32))
+        pendant.append(CYL(px, pen_yc, 1.719, 1.724, 0.014, strip, seg=24))
+        if VIEWS:
+            pendant.append(light((px, pen_yc, 1.71), "SPOT", 18 if NIGHT else 10, 2850, 0.025,
+                                 aim=(px, pen_yc, 0.92), cone=68))
 
 # ---------- entrance + servis ----------
 # entrance built-in on the floor-plan footprint: coat wardrobe + open shoe-rack bench niche
@@ -1481,6 +1657,17 @@ for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch
 # A vertical ray beside the drain must find the basin floor, not the worktop or an uncut cabinet.
 hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((6.09, 0.30, 1.02)), Vector((0, 0, -1)))
 assert hit and abs(surface.z - 0.755) < 0.001, surface
+if PENINSULA:
+    # Verify peninsula top height, seat count, and model clearances to fridge, hall storage, sofa and TV console.
+    assert len(pen_stools) == PENINSULA
+    assert abs(pen_top.location.z + pen_top.dimensions.z / 2 - 0.920) < 1e-4
+    assert abs(pen_wall - pen_out - (1.40 if PENINSULA == 4 else 1.90)) < 1e-4
+    assert pen_out - 3.88 >= (1.55 if PENINSULA == 4 else 1.05), "Main corridor past TV console"
+    stool_pts = [o.matrix_world @ Vector(v) for s in pen_stools for o in s.children_recursive if o.type == "MESH" for v in o.bound_box]
+    assert min(p.y for p in stool_pts) - 1.858 > 0.78, "Kitchen entry clearance past hall storage"
+    assert min(p.y for p in stool_pts) - 2.45 > 0.18, "Clearance past fridge column"
+    assert (SY + LS) - max(p.y for p in stool_pts) > 0.68, "Clearance to sofa arm"
+    assert min(p.x for p in stool_pts) > pen_out + 0.045 + 0.08 and max(p.x for p in stool_pts) < pen_wall - 0.10
 
 # ---------- light: west sun, late afternoon ----------
 el, az = math.radians(24), math.radians(255)  # azimuth from north, clockwise
@@ -1606,7 +1793,7 @@ prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == "METAL"
 scene.cycles.device = "GPU"
-scene.cycles.samples = 48 if PREVIEW else (160 if OFFICE_STUDY else 384)
+scene.cycles.samples = 48 if PREVIEW else (160 if (OFFICE_STUDY or PENINSULA) else 384)
 scene.cycles.use_denoising = True
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
@@ -1615,6 +1802,8 @@ r.use_stamp_filename = False  # keep the .blend path (and the user's home folder
 shots = {"render_topdown" if TOP else "render_isometric": None}
 if (WINDOW_WARDROBE or COMPACT_DESK or L_RETURN) and TOP:
     shots["render_bedroom_topdown"] = None
+if PENINSULA and TOP:
+    shots["render_kitchen_topdown"] = None
 if VIEWS:
     scene.view_settings.exposure = 1.0
     r.resolution_y = r.resolution_x * 2 // 3
@@ -1685,6 +1874,13 @@ if VIEWS:
             if L_RETURN:
                 poses = (("01_l_return", (2.80, 7.45), (0.91, 4.56, 1.12)),
                          ("02_side_wall", (2.94, 5.10), (0.20, 4.72, 1.15)))
+        if PENINSULA:
+            poses = (
+                ("01_peninsula", (4.76, 6.90), (5.95, 2.55, 1.24)),
+                ("02_from_entry", (3.85, 2.30), (6.05, 3.50, 1.12)),
+                ("03_from_kitchen", (5.85, 1.50), (5.85, 4.40, 1.12)),
+                ("04_corridor", (4.32, 5.20), (6.35, 3.05, 1.18)),
+            )
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
             z = None
@@ -1718,12 +1914,16 @@ for name, pose in shots.items():
     if name == "render_bedroom_topdown":
         cam.location.x, cam.location.y, cam.data.ortho_scale = 1.565, 5.98, 4.42
         r.resolution_x, r.resolution_y = (750, 860) if PREVIEW else (1500, 1720)
+    elif name == "render_kitchen_topdown":
+        cam.location.x, cam.location.y, cam.data.ortho_scale = 5.55, 3.25, 6.20
+        r.resolution_x, r.resolution_y = (800, 900) if PREVIEW else (1600, 1800)
     if POV:
         scene.frame_set(pov_frames[name])
-        if WARDROBE_OFFICE:                                     # same horizontal field; include upper cupboards and chair feet
+        if WARDROBE_OFFICE or PENINSULA:                        # same horizontal field; include upper joinery and stool feet
             width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4),
                              "01_l_return": (5, 4), "02_side_wall": (1, 1),
-                             "01_window_wardrobe": (1, 1), "03_window_corner": (1, 1), "02_hanging_bay": (4, 5)}.get(name, (3, 2))
+                             "01_window_wardrobe": (1, 1), "03_window_corner": (1, 1), "02_hanging_bay": (4, 5),
+                             "01_peninsula": (5, 4), "04_corridor": (5, 4)}.get(name, (3, 2))
             r.resolution_y = r.resolution_x * height // width
     elif pose:
         cam.location = pose[0]
@@ -1739,7 +1939,7 @@ for name, pose in shots.items():
                 scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
                 scene.view_settings.white_balance_temperature = 4650
     r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
-    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe", "01_l_return") and not PREVIEW and not SUF:
+    if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe", "01_l_return", "01_peninsula") and not PREVIEW and not SUF:
         r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.object.select_all(action="DESELECT")

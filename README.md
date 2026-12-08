@@ -1,4 +1,17 @@
-# After rain — the 120 × 80 cm desk turns the corner
+# After rain — counter-height kitchen peninsula (4-seat and 6-seat variants)
+
+![Four-seat and six-seat kitchen peninsula views and plans at the same scale](renders/peninsula-4/overview.jpg)
+
+**[4-seat vs 6-seat comparison gallery](renders/peninsula-4/gallery.html)** · [4-seat plan](renders/peninsula-4/render_kitchen_topdown.png) · [6-seat plan](renders/peninsula-6/render_kitchen_topdown.png).
+
+The standalone round dining table and wall display ledge are removed. A ceiling-height smoked-oak vitrine (smoked bronze-glass doors facing across the counter, open display shelves facing the sofa, fluted oak lower base) extends flush from the existing fridge column (`60 cm` deep). From it, a **92 cm counter-height** honed sand-limestone peninsula (`85 cm` deep) with a solid smoked-oak waterfall end projects into the room, lit by a matte-black ceiling track and cylindrical pendants. Curved oat-linen counter stools (`64 cm` seat) tuck under both opposing sides. The two-tone L-kitchen (sink, hob/oven, fridge, greige uppers, basalt worktop, oak-veneered hall storage), sofa, TV console and bedroom are unchanged.
+
+- **4-seater (`--peninsula=4`):** `140 × 85 cm` slab, 3 pendants (`60 cm` stool pitch). Leaves **156 cm** to the TV console, **109 cm** to the hall storage (`81 cm` past tucked stools), **99 cm** to the sofa arm (`71 cm` past tucked stools) and **50 cm** past the fridge (`22 cm` past tucked stools).
+- **6-seater (`--peninsula=6`):** `190 × 85 cm` slab, 4 pendants (`58 cm` stool pitch). Leaves **106 cm** to the TV console while keeping the same **109 cm** kitchen entry (`81 cm` past tucked stools), **99 cm** sofa clearance and **50 cm** fridge clearance.
+
+Use `--peninsula=4` or `--peninsula=6` with `--pov` (add `--night` for evening lighting) or `--top` (whole-apartment and kitchen plans). Both flags compose with the bedroom office options. Outputs go to `renders/peninsula-4/` and `renders/peninsula-6/`; the daytime standing runs save `peninsula-4.blend` and `peninsula-6.blend`.
+
+## Previous option: 120 × 80 cm L-return desk
 
 ![Straight and L-shaped desk plans at the same scale, with a standing view of the return](renders/l-return/overview.jpg)
 
