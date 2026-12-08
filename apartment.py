@@ -991,16 +991,18 @@ strip = kelvin(M("kitchen | opal diffuser", (1, 1, 1), 0.65), 3000, 4.5)
 split = 2.175                                                   # common datum across upper doors and tall panels
 
 # Door fronts stop short of the top: the recessed dark carcasses form the finger pulls.
-# In --peninsula: use the full 2.30 x 2.40 m plan kitchen footprint (counter to Y=2.28 + 12 cm plaster divider wall
-# Y=2.28..2.40), fridge beside the sink (X=5.14..5.74), 45 cm integrated dishwasher (5.74..6.19) and 60 cm sink base.
+# In --peninsula: full 2.30 x 2.40 m plan footprint; back wall follows the plan order:
+# 60 cm fridge (5.14..5.74) -> 60 cm sink (5.74..6.34) -> 45 cm dishwasher (6.34..6.79) -> 5 cm corner filler.
 back_x0 = 5.74 if PENINSULA else 5.14
-sink_x = 6.49 if PENINSULA else 6.00
+sink_x = 6.06 if PENINSULA else 6.00
 k_y1 = 2.28 if PENINSULA else 1.80
-hob_y0 = 0.98 if PENINSULA else 0.80
+hob_y0 = 1.18 if PENINSULA else 0.80
 hob_y1 = hob_y0 + 0.60
-base = B(6.19 if PENINSULA else 5.14, 7.44, 0, 0.580, 0.10, 0.90, dark)
+base = B(5.74, 6.34, 0, 0.580, 0.10, 0.90, dark) if PENINSULA else B(5.14, 7.44, 0, 0.580, 0.10, 0.90, dark)
+if PENINSULA:
+    B(6.79, 7.44, 0, 0.580, 0.10, 0.90, dark)                  # corner carcass behind filler (leaves 6.34..6.79 hollow for DW)
 B(6.86, 7.44, 0.580, k_y1, 0.10, 0.90, dark)
-back_doors = ((6.19, 6.79, 0.10, 0.877), (6.79, 6.84, 0.10, 0.877)) if PENINSULA else (
+back_doors = ((5.74, 6.34, 0.10, 0.877), (6.79, 6.84, 0.10, 0.877)) if PENINSULA else (
     (5.14, 5.70, 0.10, 0.445), (5.14, 5.70, 0.464, 0.877),
     (5.70, 6.30, 0.10, 0.877), (6.30, 6.84, 0.10, 0.877))
 for x0, x1, z0, z1 in back_doors:
@@ -1044,21 +1046,23 @@ tap.location, tap.rotation_euler.z = (sink_x, 0.06, 0), math.radians(-24)
 spout.materials.append(black)
 B(sink_x + 0.012, sink_x + 0.068, 0.053, 0.067, 1.015, 1.025, black, 0.003)
 
-if PENINSULA:  # 45 cm integrated dishwasher between fridge and sink, cracked 20° ajar to signify placement
-    for a in ((5.74, 6.19, 0.06, 0.09, 0.12, 0.89), (5.74, 5.765, 0.09, 0.58, 0.12, 0.89),
-              (6.165, 6.19, 0.09, 0.58, 0.12, 0.89), (5.765, 6.165, 0.09, 0.58, 0.12, 0.145),
-              (5.765, 6.165, 0.09, 0.58, 0.865, 0.89)):
+if PENINSULA:  # 45 cm integrated dishwasher on the far side of the sink (X=6.34..6.79), away from the fridge, cracked 20° ajar
+    dw_x0, dw_x1 = 6.34, 6.79
+    dw_cx = (dw_x0 + dw_x1) / 2
+    for a in ((dw_x0, dw_x1, 0.06, 0.09, 0.12, 0.89), (dw_x0, dw_x0 + 0.025, 0.09, 0.58, 0.12, 0.89),
+              (dw_x1 - 0.025, dw_x1, 0.09, 0.58, 0.12, 0.89), (dw_x0 + 0.025, dw_x1 - 0.025, 0.09, 0.58, 0.12, 0.145),
+              (dw_x0 + 0.025, dw_x1 - 0.025, 0.09, 0.58, 0.865, 0.89)):
         B(*a, steel)
     # Upper wire basket + ceramic plates visible inside the cracked stainless tub
-    for a in ((5.78, 6.15, 0.52, 0.54, 0.58, 0.65), (5.78, 6.15, 0.16, 0.18, 0.58, 0.65),
-              (5.78, 5.795, 0.16, 0.54, 0.58, 0.65), (6.135, 6.15, 0.16, 0.54, 0.58, 0.65),
-              (5.78, 6.15, 0.16, 0.54, 0.58, 0.592)):
+    for a in ((dw_x0 + 0.04, dw_x1 - 0.04, 0.52, 0.54, 0.58, 0.65), (dw_x0 + 0.04, dw_x1 - 0.04, 0.16, 0.18, 0.58, 0.65),
+              (dw_x0 + 0.04, dw_x0 + 0.055, 0.16, 0.54, 0.58, 0.65), (dw_x1 - 0.055, dw_x1 - 0.04, 0.16, 0.54, 0.58, 0.65),
+              (dw_x0 + 0.04, dw_x1 - 0.04, 0.16, 0.54, 0.58, 0.592)):
         B(*a, graphite)
-    for px in (5.84, 5.91, 5.98, 6.05):
-        CYL(px, 0.42, 0.66 - 0.006, 0.66 + 0.006, 0.085, ceramic, seg=24).rotation_euler.y = math.pi / 2
+    for dx in (-0.125, -0.055, 0.015, 0.085):
+        CYL(dw_cx + dx, 0.42, 0.66 - 0.006, 0.66 + 0.006, 0.085, ceramic, seg=24).rotation_euler.y = math.pi / 2
     dw_hinge = bpy.data.objects.new("Dishwasher | 45 cm door (20 deg ajar)", None)
     scene.collection.objects.link(dw_hinge)
-    dw_hinge.location, dw_hinge.rotation_euler.x = (5.965, 0.580, 0.105), -math.radians(20)
+    dw_hinge.location, dw_hinge.rotation_euler.x = (dw_cx, 0.580, 0.105), -math.radians(20)
     prev_parent, PARENT = PARENT, dw_hinge
     dw_door = B(-0.223, 0.223, 0.002, 0.022, 0, 0.772, fumed, 0.002)
     B(-0.215, 0.215, -0.020, 0.002, 0.010, 0.766, steel, 0.001)
@@ -1112,10 +1116,10 @@ if not TOP:
 for z0, z1 in ((0.004, split - 0.002), (split + 0.002, H)):
     Bc(5.13, 5.14, 0, 1.85, z0, z1, fumed, 0.0015)
     Bc(4.40, 5.14, 1.85, 1.858, z0, z1, fumed, 0.0015)
-cup_x = 5.95 if PENINSULA else 6.60
+cup_x = 6.56 if PENINSULA else 6.60
 vessel(cup_x, 0.22, 0.92, [(0.039, 0), (0.049, 0.018), (0.046, 0.080),
        (0.034, 0.093), (0.028, 0.092), (0.028, 0.012)], indigo)
-sock_x0 = 5.89 if PENINSULA else 6.55
+sock_x0 = 6.49 if PENINSULA else 6.55
 Bc(sock_x0, sock_x0 + 0.15, 0.015, 0.023, 1.12, 1.19, graphite, 0.004)
 track_x0 = 5.80 if PENINSULA else 5.20
 if VIEWS:
@@ -1679,9 +1683,10 @@ if PENINSULA:
     assert hit and abs(p.y - 2.40) < 1e-3 and face.active_material == plaster, "Plaster divider wall at 2.40 m"
     hit, p, *_ = scene.ray_cast(dg, Vector((7.10, 2.46, 2.0)), Vector((0, 0, -1)))
     assert hit and abs(p.z - 0.002) < 1e-4, "Open oak floor between divider wall and rug"
-    # Confirm cracked 45 cm dishwasher door projects out cleanly into the kitchen aisle.
+    # Confirm cracked 45 cm dishwasher door sits on the far side of the sink (away from the fridge) and clears the hob counter.
     dw_pts = [dw_door.matrix_world @ Vector(v) for v in dw_door.bound_box]
-    assert max(p.y for p in dw_pts) > 0.82 and min(p.x for p in dw_pts) >= 5.74 and max(p.x for p in dw_pts) <= 6.19
+    assert max(p.y for p in dw_pts) > 0.82 and min(p.x for p in dw_pts) >= 6.34 and max(p.x for p in dw_pts) <= 6.79
+    assert 5.74 < sink_x < min(p.x for p in dw_pts), "Sink separates fridge and dishwasher"
     # Confirm flatweave protective rug extends >=25 cm past tucked stool backs (>=33 cm past rear legs) and clears wall/lamp/sofa.
     assert rug_y0 > 2.40 + 0.10 and rug_y1 < 4.46 and rug_x0 > 5.14 and rug_x1 < pen_wall
     assert min(p.y for p in stool_pts) - rug_y0 > 0.24 and rug_y1 - max(p.y for p in stool_pts) > 0.24
