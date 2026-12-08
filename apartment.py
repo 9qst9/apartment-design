@@ -459,13 +459,13 @@ def dining_chair(x, y, rz):  # oak underframe, oat upholstery; faces local +X
     ungroup()
 
 
-def counter_stool(x, y, rz, wood):  # counter-height stool (64 cm seat) with curved wood back rail; faces local +X
+def counter_stool(x, y, rz, wood, z0=0.002):  # counter-height stool (64 cm seat) with curved wood back rail; faces local +X
     group(x, y, rz)
     stool = PARENT
     stool.name = "Counter stool"
     for lx, half, h in ((-0.165, 0.165, 0.812), (0.165, 0.175, 0.580)):
         for ly in (-half, half):
-            B(lx - 0.014, lx + 0.014, ly - 0.014, ly + 0.014, 0.002, h, wood, 0.004)
+            B(lx - 0.014, lx + 0.014, ly - 0.014, ly + 0.014, z0, h, wood, 0.004)
     for a in ((0.154, 0.176, -0.175, 0.175), (-0.176, -0.154, -0.165, 0.165),
               (-0.165, 0.165, -0.180, -0.160), (-0.165, 0.165, 0.160, 0.180)):
         B(*a, 0.205, 0.228, wood, 0.003)                        # perimeter footrest stretchers
@@ -919,10 +919,10 @@ curtain(6.72, 7.30, 7.72, 7)                                   # stops short of 
 if VIEWS:
     B(3.47, 7.32, 7.70, 7.74, H - 0.02, H, white)               # ceiling track
 # In the living-office option the reading light takes the former bedroom desk corner.
-lamp_xy = (0.28, 7.43) if LIVING_OFFICE else ((7.18, 4.56) if PENINSULA else (7.12, 4.42))
+lamp_xy = (0.28, 7.43) if LIVING_OFFICE else ((7.22, 4.60) if PENINSULA else (7.12, 4.42))
 CYL(*lamp_xy, 0, 0.012, 0.13, black)
 CYL(*lamp_xy, 0.012, 0.98, 0.006, black, seg=8)
-lantern(*lamp_xy, 1.22, 0.18, sz=1.4, watts=30)
+lantern(*lamp_xy, 1.22, 0.14 if PENINSULA else 0.18, sz=1.4, watts=30)
 sofa_y = SY + LS + 1.30
 sofa_art = wall_print("Ebb", "ebb.png", (7.422, sofa_y, 1.52), 1.60, math.pi)
 if NIGHT:
@@ -991,27 +991,33 @@ strip = kelvin(M("kitchen | opal diffuser", (1, 1, 1), 0.65), 3000, 4.5)
 split = 2.175                                                   # common datum across upper doors and tall panels
 
 # Door fronts stop short of the top: the recessed dark carcasses form the finger pulls.
-# In --peninsula: fridge beside the sink (X=5.14..5.74), 45 cm integrated dishwasher (5.74..6.19),
-# 60 cm sink base (6.19..6.79) + 5 cm corner filler, and a plaster divider wing wall at Y=1.80..1.92.
+# In --peninsula: use the full 2.30 x 2.40 m plan kitchen footprint (counter to Y=2.28 + 12 cm plaster divider wall
+# Y=2.28..2.40), fridge beside the sink (X=5.14..5.74), 45 cm integrated dishwasher (5.74..6.19) and 60 cm sink base.
 back_x0 = 5.74 if PENINSULA else 5.14
 sink_x = 6.49 if PENINSULA else 6.00
+k_y1 = 2.28 if PENINSULA else 1.80
+hob_y0 = 0.98 if PENINSULA else 0.80
+hob_y1 = hob_y0 + 0.60
 base = B(6.19 if PENINSULA else 5.14, 7.44, 0, 0.580, 0.10, 0.90, dark)
-B(6.86, 7.44, 0.580, 1.80, 0.10, 0.90, dark)
+B(6.86, 7.44, 0.580, k_y1, 0.10, 0.90, dark)
 back_doors = ((6.19, 6.79, 0.10, 0.877), (6.79, 6.84, 0.10, 0.877)) if PENINSULA else (
     (5.14, 5.70, 0.10, 0.445), (5.14, 5.70, 0.464, 0.877),
     (5.70, 6.30, 0.10, 0.877), (6.30, 6.84, 0.10, 0.877))
 for x0, x1, z0, z1 in back_doors:
     B(x0 + 0.002, x1 - 0.002, 0.580, 0.60, z0, z1, fumed, 0.002)
-for y0, y1, z1 in ((0.60, 0.80, 0.877), (0.80, 1.40, 0.265), (1.40, 1.80, 0.877)):
-    B(6.84, 6.86, y0 + 0.002, y1 - 0.002, 0.10, z1, fumed, 0.002)
+north_doors = ((0.60, hob_y0, 0.10, 0.877), (hob_y0, hob_y1, 0.10, 0.265),
+               (hob_y1, k_y1, 0.10, 0.445), (hob_y1, k_y1, 0.464, 0.877)) if PENINSULA else (
+    (0.60, 0.80, 0.10, 0.877), (0.80, 1.40, 0.10, 0.265), (1.40, 1.80, 0.10, 0.877))
+for y0, y1, z0, z1 in north_doors:
+    B(6.84, 6.86, y0 + 0.002, y1 - 0.002, z0, z1, fumed, 0.002)
 B(5.16, 7.44, 0, 0.55, 0, 0.10, dark)
-B(6.89, 7.44, 0.55, 1.78 if PENINSULA else 2.43, 0, 0.10, dark)
+B(6.89, 7.44, 0.55, k_y1 - 0.02 if PENINSULA else 2.43, 0, 0.10, dark)
 slab = B(back_x0, 7.44, 0, 0.62, 0.90, 0.92, basalt, 0.0015)
-B(6.82, 7.44, 0.62, 1.80, 0.90, 0.92, basalt, 0.0015)
-if PENINSULA:                                                   # plaster divider wing wall enclosing the hob/upper run
-    B(6.80, 7.44, 1.80, 1.92, 0, C, plaster)
+B(6.82, 7.44, 0.62, k_y1, 0.90, 0.92, basalt, 0.0015)
+if PENINSULA:                                                   # plaster divider wing wall closing the 2.40 m kitchen
+    B(6.80, 7.44, k_y1, k_y1 + 0.12, 0, C, plaster)
     if C < H:
-        B(6.80, 7.44, 1.80, 1.92, C, C + 0.004, dark)          # section poche in plan / isometric
+        B(6.80, 7.44, k_y1, k_y1 + 0.12, C, C + 0.004, dark)   # section poche in plan / isometric
 
 # Undermount basin: cut the stone AND the carcass so there is a real well below the rim.
 steel = M("sink | brushed steel", (0.25, 0.26, 0.25), 0.40, {"Metallic": 0.85})
@@ -1070,16 +1076,16 @@ else:
     B(6.858, 7.44, 1.80, 2.45, 0.10, H, fumed, 0.002)
     for z0, z1 in ((0.10, 0.754), (0.772, split - 0.002), (split + 0.002, H)):
         B(6.84, 6.858, 1.802, 2.448, z0, z1, fumed, 0.002)
-B(6.836, 6.86, 0.803, 1.397, 0.272, 0.870, graphite, 0.003)
-B(6.832, 6.836, 0.827, 1.373, 0.300, 0.725, tv_screen, 0.003)
-for y in (0.884, 1.316):
+B(6.836, 6.86, hob_y0 + 0.003, hob_y1 - 0.003, 0.272, 0.870, graphite, 0.003)
+B(6.832, 6.836, hob_y0 + 0.027, hob_y1 - 0.027, 0.300, 0.725, tv_screen, 0.003)
+for y in (hob_y0 + 0.084, hob_y1 - 0.084):
     B(6.813, 6.836, y - 0.009, y + 0.009, 0.743, 0.759, black, 0.003)
     CYL(6.832, y, 0.807, 0.821, 0.016, alu, seg=24).rotation_euler.y = math.pi / 2
-B(6.803, 6.815, 0.859, 1.341, 0.741, 0.761, black, 0.004)
-B(6.90, 7.36, 0.80, 1.40, 0.920, 0.926, tv_black, 0.003)
-for x, y, radius in ((7.015, 0.952, 0.087), (7.25, 0.952, 0.078), (7.015, 1.247, 0.098), (7.25, 1.247, 0.084)):
+B(6.803, 6.815, hob_y0 + 0.059, hob_y1 - 0.059, 0.741, 0.761, black, 0.004)
+B(6.90, 7.36, hob_y0, hob_y1, 0.920, 0.926, tv_black, 0.003)
+for x, dy, radius in ((7.015, 0.152, 0.087), (7.25, 0.152, 0.078), (7.015, 0.447, 0.098), (7.25, 0.447, 0.084)):
     bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=6, major_radius=radius,
-                                     minor_radius=0.0006, location=(x, y, 0.9262))
+                                     minor_radius=0.0006, location=(x, hob_y0 + dy, 0.9262))
     bpy.context.object.data.materials.append(graphite)
 
 # Two 67.5 cm modules fit between the sink-side fridge and corner; three 65 cm modules in the default layout.
@@ -1090,7 +1096,7 @@ for x0, x1 in upper_doors:
         Bc(x0 + 0.002, x1 - 0.002, 0.332, 0.35, z0, z1, putty, 0.002)
 Bc(back_x0, 7.44, 0, 0.015, 0.92, 1.50, sand)
 Bc(back_x0 + 0.02, 7.25, 0.16, 0.19, 1.496, 1.50, strip)
-for y0, y1, under in ((0.332, 0.80, 1.50), (0.80, 1.40, 1.65), (1.40, 1.80, 1.50)):
+for y0, y1, under in ((0.332, hob_y0, 1.50), (hob_y0, hob_y1, 1.65), (hob_y1, k_y1, 1.50)):
     B(7.425, 7.44, 0.015 if y0 == 0.332 else y0, y1, 0.92, under, sand)
     if not TOP:
         B(7.108, 7.44, y0, y1, under, H, putty)
@@ -1099,8 +1105,8 @@ for y0, y1, under in ((0.332, 0.80, 1.50), (0.80, 1.40, 1.65), (1.40, 1.80, 1.50
         if under == 1.50:
             B(7.25, 7.28, 0.16 if y0 == 0.332 else y0, y1, under - 0.004, under, strip)
 if not TOP:
-    B(7.015, 7.35, 0.81, 1.39, 1.638, 1.65, graphite, 0.003)  # pull-out extractor beneath a matching door
-    B(7.18, 7.20, 0.86, 1.34, 1.635, 1.638, strip)
+    B(7.015, 7.35, hob_y0 + 0.01, hob_y1 - 0.01, 1.638, 1.65, graphite, 0.003)  # pull-out extractor beneath matching door
+    B(7.18, 7.20, hob_y0 + 0.06, hob_y1 - 0.06, 1.635, 1.638, strip)
 
 # ponytail: veneer the kitchen side of the existing hall storage rather than lose an aisle to a second tower.
 for z0, z1 in ((0.004, split - 0.002), (split + 0.002, H)):
@@ -1116,7 +1122,7 @@ if VIEWS:
     for x in (sock_x0 + 0.04, sock_x0 + 0.11):
         CYL(x, 0.024, 1.154, 1.156, 0.019, dark, seg=24).rotation_euler.x = math.pi/2
     B(track_x0, 6.59, 1.02, 1.045, H - 0.006, H, dark)
-    B(6.565, 6.59, 1.045, 1.80 if PENINSULA else 2.25, H - 0.006, H, dark)
+    B(6.565, 6.59, 1.045, 2.20 if PENINSULA else 2.25, H - 0.006, H, dark)
     B(track_x0 + 0.02, 6.57, 1.029, 1.036, H - 0.008, H - 0.006, strip)
 wash = bpy.data.lights.new("Kitchen | linear downlight", "AREA")
 wash.shape, wash.size, wash.size_y = "RECTANGLE", 6.57 - track_x0 - 0.02, 0.016
@@ -1133,7 +1139,7 @@ if PENINSULA:
     pen_stone = M("peninsula | honed limestone", (0.76, 0.72, 0.65), 0.42,
                   noise=((0.82, 0.79, 0.73), (12, 12, 12), 0.005))
 
-    pen_y0, pen_y1 = 2.88, 3.73
+    pen_y0, pen_y1 = 3.08, 3.88
     pen_yc = (pen_y0 + pen_y1) / 2
     pen_wall = 7.422                                           # 18 mm smoked-oak wall panel on the north wall (X = 7.44)
     pen_out = 6.02 if PENINSULA == 4 else 5.50                 # 140 cm (4 seats) or 192 cm (6 seats) projection
@@ -1178,8 +1184,21 @@ if PENINSULA:
     if NIGHT:
         light((6.88, pen_yc + 0.24, H - 0.025), "SPOT", 20, 2800, 0.04, aim=(7.35, pen_yc + 0.12, ledge_top + 0.22), cone=46)
 
+    # Low-pile flatweave wool-sisal dining rug (6 mm) protecting the oak floor under sliding counter stools.
+    pen_rug = flutes(M("peninsula | flatweave rug", (0.34, 0.31, 0.27), 0.98, {"Sheen Weight": 0.1},
+                       noise=((0.46, 0.42, 0.36), (45, 110, 2), 0.06)), "X", 0.005, 0.0012)
+    rug_bind = M("peninsula | rug border", (0.20, 0.17, 0.14), 0.95)
+    rug_x0, rug_x1, rug_y0, rug_y1 = pen_out - 0.28, 7.38, 2.52, 4.44
+    rug_top = 0.0085
+    pen_mat = B(rug_x0, rug_x1, rug_y0, rug_y1, 0.0025, rug_top, pen_rug, 0.002)
+    pen_mat.name = f"Peninsula | flatweave rug ({round((rug_x1-rug_x0)*100)} x {round((rug_y1-rug_y0)*100)} cm)"
+    for a in ((rug_x0, rug_x1, rug_y0, rug_y0 + 0.028), (rug_x0, rug_x1, rug_y1 - 0.028, rug_y1),
+              (rug_x0, rug_x0 + 0.028, rug_y0 + 0.028, rug_y1 - 0.028),
+              (rug_x1 - 0.028, rug_x1, rug_y0 + 0.028, rug_y1 - 0.028)):
+        B(*a, rug_top - 0.001, rug_top + 0.0008, rug_bind, 0.0008)
+
     # Peninsula slab + solid fumed-oak waterfall end leg (0.92 m counter height, open underneath for opposing stools).
-    pen_waterfall = B(pen_out, pen_out + 0.045, pen_y0, pen_y1, 0.002, 0.920, fumed, 0.003)
+    pen_waterfall = B(pen_out, pen_out + 0.045, pen_y0, pen_y1, rug_top, 0.920, fumed, 0.003)
     pen_waterfall.name = "Peninsula | waterfall oak end"
     pen_top = B(pen_out + 0.045, pen_wall, pen_y0, pen_y1, 0.885, 0.920, pen_stone, 0.002)
     pen_top.name = f"Peninsula | {PENINSULA}-seat honed limestone top"
@@ -1191,8 +1210,8 @@ if PENINSULA:
 
     pen_stools = []
     for sx in stool_xs:
-        pen_stools.append(counter_stool(sx, pen_y0 - 0.06, math.pi / 2, fumed))
-        pen_stools.append(counter_stool(sx, pen_y1 + 0.06, -math.pi / 2, fumed))
+        pen_stools.append(counter_stool(sx, pen_y0 - 0.06, math.pi / 2, fumed, z0=rug_top))
+        pen_stools.append(counter_stool(sx, pen_y1 + 0.06, -math.pi / 2, fumed, z0=rug_top))
 
     # Matte-black ceiling track + slim cylindrical black pendant tubes along peninsula centreline.
     pendant.append(B(pendant_xs[0] - 0.18, pendant_xs[-1] + 0.18, pen_yc - 0.016, pen_yc + 0.016, H - 0.018, H, black, 0.002))
@@ -1645,24 +1664,27 @@ for offset, depth in ((0.024, 0.016), (0.042, 0.011), (pitch, 0.008), (1.5*pitch
 hit, surface, *_ = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((sink_x + 0.09, 0.30, 1.02)), Vector((0, 0, -1)))
 assert hit and abs(surface.z - 0.755) < 0.001, surface
 if PENINSULA:
-    # Verify peninsula dimensions, wall-panel mount, divider wall, cracked dishwasher, and clearances.
+    # Verify 2.30 x 2.40 m kitchen footprint, divider wall, cracked dishwasher, peninsula, rug and clearances.
     assert len(pen_stools) == PENINSULA
     assert abs(pen_top.location.z + pen_top.dimensions.z / 2 - 0.920) < 1e-4
     assert abs(pen_wall - pen_out - (1.402 if PENINSULA == 4 else 1.922)) < 1e-4
     assert pen_out - 3.88 >= (2.13 if PENINSULA == 4 else 1.61), "Expanded main corridor past TV console"
     assert pen_out > 5.14 + (0.85 if PENINSULA == 4 else 0.35), "Peninsula stops short of hall-storage line"
     stool_pts = [o.matrix_world @ Vector(v) for s in pen_stools for o in s.children_recursive if o.type == "MESH" for v in o.bound_box]
-    assert min(p.y for p in stool_pts) - 1.92 > 0.64, "Clearance behind kitchen-side stools to divider wall"
-    assert (SY + LS) - max(p.y for p in stool_pts) > 0.74, "Clearance to sofa arm"
+    assert min(p.y for p in stool_pts) - (k_y1 + 0.12) > 0.36, "Clearance behind kitchen-side stools to 2.40 m divider wall"
+    assert (SY + LS) - max(p.y for p in stool_pts) > 0.59, "Clearance to sofa arm"
     assert min(p.x for p in stool_pts) > pen_out + 0.045 + 0.08 and max(p.x for p in stool_pts) < pen_wall - 0.12
-    # Confirm divider wall at Y=1.80..1.92 and open floor past it at Y=2.20.
-    hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((7.10, 2.10, 0.50)), Vector((0, -1, 0)))
-    assert hit and abs(p.y - 1.92) < 1e-3 and face.active_material == plaster, "Plaster divider wall"
-    hit, p, *_ = scene.ray_cast(dg, Vector((7.10, 2.20, 2.0)), Vector((0, 0, -1)))
-    assert hit and abs(p.z - 0.002) < 1e-4, "Open floor between divider wall and peninsula"
+    # Confirm divider wall at Y=2.28..2.40 (full 2.40 m kitchen) and open floor past it at Y=2.50.
+    hit, p, _, _, face, _ = scene.ray_cast(dg, Vector((7.10, 2.55, 0.50)), Vector((0, -1, 0)))
+    assert hit and abs(p.y - 2.40) < 1e-3 and face.active_material == plaster, "Plaster divider wall at 2.40 m"
+    hit, p, *_ = scene.ray_cast(dg, Vector((7.10, 2.46, 2.0)), Vector((0, 0, -1)))
+    assert hit and abs(p.z - 0.002) < 1e-4, "Open oak floor between divider wall and rug"
     # Confirm cracked 45 cm dishwasher door projects out cleanly into the kitchen aisle.
     dw_pts = [dw_door.matrix_world @ Vector(v) for v in dw_door.bound_box]
     assert max(p.y for p in dw_pts) > 0.82 and min(p.x for p in dw_pts) >= 5.74 and max(p.x for p in dw_pts) <= 6.19
+    # Confirm flatweave protective rug extends >=25 cm past tucked stool backs (>=33 cm past rear legs) and clears wall/lamp/sofa.
+    assert rug_y0 > 2.40 + 0.10 and rug_y1 < 4.46 and rug_x0 > 5.14 and rug_x1 < pen_wall
+    assert min(p.y for p in stool_pts) - rug_y0 > 0.24 and rug_y1 - max(p.y for p in stool_pts) > 0.24
 
 # ---------- light: west sun, late afternoon ----------
 el, az = math.radians(24), math.radians(255)  # azimuth from north, clockwise
