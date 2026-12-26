@@ -2,5 +2,5 @@
 *.blend
 *.blend1
 archive/
-renders/preview_*
-renders/walk/
+renders/**/preview_*
+renders/**/walk/

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="648" viewBox="0 0 1000 540">
+  <title>After rain</title>
+  <desc>An original ink-wash landscape: a windswept pine on a low bank, with two distant ridges dissolving into mist.</desc>
+  <defs>
+    <linearGradient id="far" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#98a4a0"/><stop offset="1" stop-color="#eae7dc" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="near" x2=".12" y2="1">
+      <stop stop-color="#657378"/><stop offset=".48" stop-color="#929d99"/>
+      <stop offset="1" stop-color="#e6e5d9" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="bank" x2=".8" y2="1">
+      <stop stop-color="#424c49"/><stop offset=".57" stop-color="#596360"/><stop offset="1" stop-color="#adb2a7"/>
+    </linearGradient>
+    <filter id="bleed" x="-4%" y="-8%" width="108%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency=".075 .13" numOctaves="3" seed="12"/>
+      <feDisplacementMap in="SourceGraphic" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect width="1000" height="540" fill="#eeeade"/>
+  <g filter="url(#bleed)">
+    <path fill="url(#far)" d="M0 237 Q66 232 105 205 T173 182 Q191 183 204 171 T239 169 Q264 185 292 181 Q320 178 347 202 T431 208 Q492 178 527 182 T609 152 Q650 136 673 151 T714 154 Q757 165 785 190 T853 184 Q892 167 925 171 T1000 145 V296 H0Z"/>
+    <path fill="url(#near)" d="M260 302 Q333 292 388 273 T472 261 Q498 264 527 249 L557 252 Q586 243 611 220 L638 210 Q649 196 669 197 L701 219 Q727 224 756 211 T824 187 Q842 176 854 180 L885 204 Q907 218 931 212 L966 216 1000 204 V324Z"/>
+    <path fill="url(#bank)" d="M0 329 Q23 317 43 327 L68 319 82 336 111 340 Q136 350 159 343 L190 355 207 350 232 363 Q259 365 288 385 L328 391 344 399 369 401 387 409 318 410 Q251 404 193 411 L144 406 92 416 59 412 0 419Z"/>
+    <g fill="#36413e">
+      <path d="M120 349 Q139 339 144 319 L150 295 Q154 280 169 274 L182 267 Q192 257 192 245 L198 233 Q196 250 194 255 L188 269 176 278 Q159 284 157 299 L154 321 145 342 140 349Z"/>
+      <path d="M149 316 Q129 305 111 306 L99 300 82 302 103 296 117 301 Q139 302 153 309ZM157 292 L174 293 191 284 212 285 222 279 209 288 193 288 177 298 154 296ZM176 274 L156 266 145 265 137 259 157 262 181 269Z"/>
+      <path d="M65 302 Q78 297 81 291 L87 293 94 286 100 290 107 286 110 294 119 298 95 298 83 302ZM124 261 L135 256 141 250 146 253 151 245 157 249 162 246 167 255 173 258 151 257 139 262ZM174 243 L186 236 191 229 196 230 202 220 208 225 214 223 218 229 229 233 207 234 198 238 187 239ZM194 282 L206 274 213 274 220 267 227 271 231 269 239 274 248 277 226 277 211 282Z"/>
+      <path d="M74 334 L66 312 60 308 50 307 62 306 68 309 63 292 69 295 75 312 84 307 91 307 77 315 80 337Z"/>
+    </g>
+    <g fill="none" stroke="#737e77" stroke-linecap="round">
+      <path stroke-width="2.4" d="M3 426 Q62 422 110 424 M125 423 L184 422 M247 414 L331 415 M360 413 L405 412"/>
+      <path stroke-width="1.2" d="M68 435 L129 433 M204 427 L259 427 M529 351 Q564 350 579 351 M584 351 L603 350 M782 329 L826 328"/>
+    </g>
+  </g>
+</svg>

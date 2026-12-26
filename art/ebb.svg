@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="640" viewBox="0 0 1000 400">
+  <title>Ebb</title>
+  <desc>A two-ink study of tidal channels. Long cuts in the indigo leave the warm paper showing through.</desc>
+  <defs>
+    <filter id="impression" x="-4%" y="-8%" width="108%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency=".10 .25" numOctaves="2" seed="17" result="tooth"/>
+      <feDisplacementMap in="SourceGraphic" in2="tooth" scale="3.0" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect width="1000" height="400" fill="#eee8d8"/>
+  <g filter="url(#impression)">
+    <path fill="#869da1" d="M-8 123Q67 130 105 121L153 123C211 115 251 91 319 91Q364 88 398 96L440 98Q484 99 495 112Q486 122 447 124L419 131C359 145 355 167 299 173Q244 178 205 198L131 222Q81 233 38 228L-8 235Z"/>
+    <path fill="#2f5061" d="M-8 254Q56 247 97 253C160 252 192 233 242 217L286 203Q332 193 365 172C396 153 446 152 472 140L509 129Q560 115 595 123L632 128Q654 132 664 146Q644 155 598 158L561 166C513 170 489 185 462 207Q432 230 388 235L347 248C302 267 280 292 211 303Q144 314 111 329L52 346 -8 350Z"/>
+    <path fill="#869da1" d="M639 205Q670 204 697 188C725 171 746 163 787 164L822 161Q850 160 868 168Q856 178 822 182L784 187Q757 189 738 198C706 211 678 217 646 216L622 215Z"/>
+    <g fill="#eee8d8">
+      <path d="M-6 304Q109 293 181 273T302 230Q255 253 183 279T-6 308Z"/>
+      <path d="M90 307Q164 295 207 282Q169 297 122 305L93 310Z"/>
+      <path d="M315 216Q345 207 371 189T433 167Q397 177 374 193T315 216Z"/>
+      <path d="M61 162C137 169 206 136 263 125Q216 139 168 154T61 162Z"/>
+      <path d="M483 162Q513 147 552 139L577 138Q524 146 483 162Z"/>
+    </g>
+  </g>
+</svg>
