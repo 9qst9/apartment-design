@@ -12,7 +12,8 @@ Run:  blender -b -P apartment.py            (final, 2400x2000)
       use --l-return for a 120 × 80 cm desk returning along the left wall at 90 degrees to the wardrobe
       use --window-wardrobe to add a hanging cabinet opposite the fitted desk; --wardrobe-open shows its doors open
       use --peninsula=4 or --peninsula=6 to replace the round dining table with an integrated kitchen peninsula and tall vitrine
-      blender -b -P apartment.py -- --walk     (eye-level walkthrough -> walk/ frames -> walkthrough.mp4)
+      blender -b -P apartment.py -- --peninsula=4 --walk   (walkthrough at the eye height of a 187 cm person -> walk/ frames -> walkthrough.mp4;
+                                                without --peninsula it walks the earlier round-table layout)
       add --night to any of these: blue hour, warm lamps + LEDs on
       add --bed=140 for a narrower platform instead of the 160; --only=bedroom renders a subset
 Design stills go to renders/bed-opposite-wall/; the standing tour goes to renders/standing-pov/.
@@ -21,7 +22,8 @@ windows), Z = up. Far walls (west facade + north wall) are full height, the rest
 are cut at C so the furniture reads, Sims-style.
 """
 import bpy, bmesh, math, os, random, sys
-from mathutils import Vector
+from mathutils import Euler, Vector
+from mathutils.geometry import tessellate_polygon
 
 PREVIEW = "--preview" in sys.argv
 TOP = "--top" in sys.argv
@@ -51,11 +53,12 @@ if PENINSULA not in (0, 4, 6):
     raise ValueError("--peninsula must be 4 or 6 (seat count)")
 if PENINSULA and LIVING_OFFICE:
     raise ValueError("--peninsula occupies the wall between the fridge and sofa; omit --living-office")
-if PENINSULA and WALK:
-    raise ValueError("The peninsula layouts use still cameras, not the window-desk walkthrough")
+WALL_DESK = bool(PENINSULA) and not OFFICE_STUDY  # current window-end office: wall-hung desk, two screens on arms, Soji chair
+LEGLESS = FITTED_OFFICE or WALL_DESK
 POV = "--pov" in sys.argv or ((OFFICE_STUDY or PENINSULA) and "--views" in sys.argv)
 if POV and (TOP or WALK):
     raise ValueError("Use --pov on its own or with --night, not with --top or --walk")
+POV = POV or bool(WALK and PENINSULA)  # this walkthrough shares the standing stills' finishes, grading and eye height
 VIEWS = "--views" in sys.argv or WALK or POV  # full-height walls + ceiling
 NIGHT = "--night" in sys.argv
 BED = int(OPT.get("bed", 160))
@@ -63,7 +66,7 @@ if BED not in (140, 160):
     raise ValueError("--bed must be 140 or 160 (mattress width in cm)")
 SUF = (f"_bed{BED}" if BED != 160 else "") + ("_open" if WARDROBE_OPEN else "") + ("_off_duty" if OFF_DUTY else "") + ("_night" if NIGHT else "")
 if POV:
-    eye_height = float(OPT.get("eye-height", 1.75))
+    eye_height = float(OPT.get("eye-height", 1.75))             # 1.75 m = eyes of a 187 cm person, about 12 cm below the crown
     if not 0.65 <= eye_height <= 2.20:
         raise ValueError("--eye-height is the measured lens/eye height in metres (0.65–2.20)")
     if eye_height != 1.75:
@@ -202,7 +205,7 @@ def Bc(x0, x1, y0, y1, z0, z1, mat, bevel=0.0):
     if z1 > C:
         z1 = C
         caps.append(B(x0, x1, y0, y1, C, C + 0.004, dark))
-    B(x0, x1, y0, y1, z0, z1, mat, bevel)
+    return B(x0, x1, y0, y1, z0, z1, mat, bevel)
 
 
 def light(loc, kind, watts, k, radius=0.0, aim=None, cone=60):
@@ -546,9 +549,178 @@ def mirra2(x, y, rz):  # Herman Miller Mirra 2, graphite, TriFlex back; faces lo
     return chair
 
 
-def ultrawide(x, y, rz, on_stand=True):  # ASUS PG34WCDN, 81.3 x 37.3 cm, R1800; faces local -X
+def rounded(x, y, rings, mat):
+    """Closed soft-cornered body lofted through rounded rectangles (z, half-x, half-y, corner radius), bottom to top."""
+    verts = []
+    for z, hx, hy, rad in rings:
+        for i, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for j in range(9):
+                a = (i + j / 8) * math.pi / 2
+                verts.append((sx * (hx - rad) + rad * math.cos(a), sy * (hy - rad) + rad * math.sin(a), z))
+    faces = [(k + j, k + (j + 1) % 36, k + 36 + (j + 1) % 36, k + 36 + j) for k in range(0, len(verts) - 36, 36) for j in range(36)]
+    me = bpy.data.meshes.new("rounded")
+    me.from_pydata(verts, [], [tuple(reversed(range(36))), *faces, tuple(range(len(verts) - 36, len(verts)))])
+    o = obj(me, mat, (x, y, 0), smooth=True)
+    me.set_sharp_from_angle(angle=math.radians(50))
+    return o
+
+
+def strut(a, b, s0, s1, mat, across=None, bevel=0.005):
+    """Tapered bar from a to b; s0 and s1 are its (across, thick) sections. across defaults to the horizontal normal."""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    side = Vector(across) if across else d.cross(Vector((0, 0, 1))).normalized()
+    up = side.cross(d)
+    me = bpy.data.meshes.new("strut")
+    me.from_pydata([p + side * w * i / 2 + up * h * j / 2 for p, (w, h) in ((a, s0), (b, s1)) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+                   [], [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+    return obj(me, mat, (0, 0, 0), bevel=bevel, smooth=True)
+
+
+def soji(x, y, rz):
+    """Haworth Soji as sold by emu.rs: navy mesh, white frame, dotted black/white seat, aluminium base; faces local +X.
+    Maker's envelope: 65-73 wide, 68.6 deep, 99-112 high, seat 42-53 cm."""
+    shell = M("Soji | white frame", (0.80, 0.81, 0.81), 0.42)
+    pad = M("Soji | arm pad", (0.56, 0.60, 0.62), 0.55)
+    mesh = M("Soji | navy mesh", (0.012, 0.026, 0.062), 0.85, {"Alpha": 0.90, "Specular IOR Level": 0.0})  # ponytail: weave is sub-pixel, so plain alpha
+    seat = M("Soji | dotted seat fabric", (0.3, 0.3, 0.3), 0.95, {"Sheen Weight": 0.3})
+    N, L = seat.node_tree.nodes, seat.node_tree.links
+    tc, dots = N.new("ShaderNodeTexCoord"), N.new("ShaderNodeTexChecker")
+    dots.inputs["Scale"].default_value = 210
+    dots.inputs["Color1"].default_value, dots.inputs["Color2"].default_value = (0.46, 0.46, 0.45, 1), (0.055, 0.058, 0.065, 1)
+    L.new(tc.outputs["Object"], dots.inputs["Vector"])
+    L.new(dots.outputs["Color"], N["Principled BSDF"].inputs["Base Color"])
+
     group(x, y, rz)
-    for w, z0, z1, dx, mat in ((0.8128, 0.865, 1.238, 0.0, graphite), (0.797, 0.887, 1.23, -0.001, screen)):
+    chair = PARENT
+    chair.name = "Soji"
+    CYL(0, 0, 0.092, 0.152, 0.042, alu, r2=0.031)
+    CYL(0, 0, 0.065, 0.21, 0.024, black, seg=24)
+    CYL(0, 0, 0.21, 0.39, 0.014, alu, seg=24)
+    for k in range(5):
+        t = k * math.tau / 5 + math.pi
+        c, w = math.cos(t), math.sin(t)
+        strut((0.025 * c, 0.025 * w, 0.126), (0.318 * c, 0.318 * w, 0.080), (0.054, 0.044), (0.030, 0.024), alu)
+        yaw = t + 0.5 + 1.3 * k                                    # casters never settle in the same direction
+        CYL(0.31 * c, 0.31 * w, 0.045, 0.075, 0.008, graphite, seg=12)
+        for off in (-0.013, 0.013):
+            wx, wy = 0.31 * c - off * math.sin(yaw), 0.31 * w + off * math.cos(yaw)
+            for r, half, mat in ((0.029, 0.0075, graphite), (0.020, 0.0085, pad)):
+                CYL(wx, wy, 0.031 - half, 0.031 + half, r, mat, seg=28).rotation_euler = (math.pi / 2, 0, yaw)
+    B(-0.13, 0.13, -0.105, 0.105, 0.372, 0.424, graphite, 0.018)       # synchro mechanism and its two paddles
+    B(0.035, 0.062, 0.09, 0.262, 0.386, 0.400, black, 0.005)
+    B(-0.055, -0.030, -0.255, -0.09, 0.386, 0.400, black, 0.005)
+    rounded(0.045, 0, ((0.415, 0.205, 0.205, 0.11), (0.424, 0.232, 0.236, 0.12), (0.444, 0.247, 0.251, 0.125), (0.466, 0.247, 0.251, 0.125),
+                    (0.485, 0.228, 0.232, 0.12), (0.494, 0.180, 0.185, 0.10), (0.491, 0.08, 0.08, 0.05)), seat).name = "Soji | seat"
+
+    def lean(y, z):  # recline, lumbar bulge, flared top edge and side wrap
+        v = (z - 0.46) / 0.58
+        return -0.262 - 0.10 * v * v + 0.036 * math.exp(-((v - 0.32) / 0.22) ** 2) - 0.018 * max(0, v) ** 8 + 0.9 * y * y
+
+    def half(z):  # narrower at the shoulders, rounded in at the seat
+        return 0.188 + 0.113 * (1.04 - z) if z > 0.58 else 0.240 - 1.5 * (0.58 - z) ** 2
+
+    def edge(z, z0, z1, inset, r):
+        d = max(0, r - (z - z0), r - (z1 - z))
+        return half(z) - inset - r + math.sqrt(max(0, r * r - d * d))
+
+    def loop(z0, z1, inset, r, n=32):
+        rows = [(z0 + z1) / 2 - (z1 - z0) / 2 * math.cos(math.pi * i / n) for i in range(n + 1)]
+        ring = [(edge(z, z0, z1, inset, r), z) for z in rows]
+        ring += [(-w, z) for w, z in reversed(ring)]
+        out = []
+        for (ya, za), (yb, zb) in zip(ring, ring[1:] + ring[:1]):      # short segments, so the outline follows the curve
+            k = max(1, round(math.hypot(yb - ya, zb - za) / 0.02))
+            out += [(ya + (yb - ya) * i / k, za + (zb - za) * i / k) for i in range(k)]
+        return out
+
+    def curved(verts, faces, thick, mat, bevel=0.0):
+        bm = bmesh.new()
+        vs = [bm.verts.new(v) for v in verts]
+        for f in faces:
+            bm.faces.new([vs[i] for i in f])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(mat.name)
+        bm.to_mesh(me)
+        bm.free()
+        o = obj(me, mat, (0, 0, 0), smooth=True)
+        if thick:
+            solid = o.modifiers.new("solid", "SOLIDIFY")
+            solid.thickness, solid.offset = thick, 0
+        if bevel:
+            b = o.modifiers.new("bevel", "BEVEL")
+            b.width, b.segments, b.limit_method, b.angle_limit = bevel, 3, "ANGLE", math.radians(50)
+        return o
+
+    def plate(loops, dx, thick, mat, bevel):
+        tris = tessellate_polygon([[Vector((w, z, 0)) for w, z in l] for l in loops])
+        return curved([(lean(w, z) + dx, w, z) for l in loops for w, z in l], tris, thick, mat, bevel)
+
+    plate((loop(0.445, 1.04, 0, 0.06), loop(0.738, 1.012, 0.028, 0.04), loop(0.500, 0.694, 0.034, 0.075)), -0.012, 0.019, shell, 0.005).name = "Soji | back frame"
+    for k in range(4):                                             # nested loops of the lumbar pad behind the mesh
+        plate((loop(0.640 + 0.015 * k, 0.796 - 0.015 * k, 0.095 + 0.024 * k, 0.034 - 0.006 * k),
+               loop(0.648 + 0.015 * k, 0.788 - 0.015 * k, 0.106 + 0.024 * k, 0.028 - 0.006 * k)), 0.020, 0.004, shell, 0)
+    B(-0.262, -0.222, -0.022, 0.022, 0.682, 0.742, shell, 0.006)       # its slide on the crossbar, and the height paddle
+    B(-0.290, -0.268, -0.070, 0.070, 0.664, 0.672, shell, 0.003)
+    rows = [0.7475 - 0.2925 * math.cos(math.pi * i / 30) for i in range(31)]
+    grid = [(lean(edge(z, 0.455, 1.04, 0.004, 0.055), z) - 0.006 * (1 - u * u), u * edge(z, 0.455, 1.04, 0.004, 0.055), z)
+            for z in rows for u in (i / 5 - 1 for i in range(11))]     # taut between the side rails, not wrapped round the frame
+    quads = [(k, k + 1, k + 12, k + 11) for i in range(30) for k in range(11 * i, 11 * i + 10)]
+    curved(grid, quads, 0, mesh).name = "Soji | mesh"
+    neck = ((-0.272, 0.480, 0.196), (-0.264, 0.452, 0.176), (-0.236, 0.428, 0.138), (-0.188, 0.412, 0.098), (-0.120, 0.402, 0.074), (-0.06, 0.400, 0.062))
+    curved([(px + 0.9 * (u * w) ** 2, u * w, z) for px, z, w in neck for u in (i / 5 - 1 for i in range(11))],
+           [(k, k + 1, k + 12, k + 11) for i in range(5) for k in range(11 * i, 11 * i + 10)], 0.020, shell, 0.005).name = "Soji | neck"
+
+    for m in (-1, 1):                                              # arms root in the neck, clear the seat, then rise
+        strut((-0.185, m * 0.085, 0.404), (-0.095, m * 0.292, 0.404), (0.070, 0.034), (0.074, 0.036), shell, bevel=0.010)
+        strut((-0.095, m * 0.292, 0.392), (-0.062, m * 0.301, 0.582), (0.078, 0.036), (0.050, 0.032), shell, across=(1, 0, 0), bevel=0.010)
+        strut((-0.063, m * 0.301, 0.570), (-0.050, m * 0.301, 0.660), (0.036, 0.020), (0.040, 0.020), shell, across=(1, 0, 0))
+        rounded(-0.030, m * 0.300, ((0.652, 0.085, 0.030, 0.028), (0.660, 0.120, 0.045, 0.040), (0.673, 0.126, 0.048, 0.043),
+                                 (0.681, 0.118, 0.041, 0.037), (0.684, 0.085, 0.018, 0.016)), pad).name = "Soji | arm pad"
+    ungroup()
+    return chair
+
+
+def code_screen(name, h, panes, seed, mirrored=False):
+    """Lit screen with an anonymous code editor drawn into a small picture: 2 mm per texel, a text row every four texels."""
+    rng, w = random.Random(seed), panes[-1][1]
+    px = [0.012, 0.015, 0.023, 1.0] * (w * h)
+    tints = [(0.42, 0.46, 0.52)] * 3 + [(0.14, 0.32, 0.62), (0.52, 0.27, 0.11), (0.17, 0.40, 0.24), (0.36, 0.21, 0.50)]
+
+    def bar(x0, x1, y0, y1, tint):
+        for ty in range(y0, y1):
+            for tx in range(x0, x1):
+                k = 4 * (ty * w + (w - 1 - tx if mirrored else tx))
+                px[k:k + 3] = tint
+
+    for x0, x1 in panes:
+        bar(x1 - 1, x1, 0, h, (0.045, 0.052, 0.07))
+        bar(x0, x1 - 1, h - 9, h, (0.026, 0.031, 0.045))         # tab strip
+        for y in range(5, h - 14, 4):
+            tx, end = x0 + 6 + 5 * rng.choice((0, 1, 1, 2, 2, 3)), x0 + rng.uniform(0.35, 0.92) * (x1 - x0)
+            for _ in range(rng.choice((0, 2, 3, 4, 6, 8, 10))):
+                n = rng.randint(2, 9)
+                if tx + n > end:
+                    break
+                bar(tx, tx + n, y, y + 2, rng.choice(tints))
+                tx += n + 1
+    face = M(name, (0.01, 0.012, 0.02), 0.5, {"Emission Strength": 0.6 if NIGHT else 1.2, "Specular IOR Level": 0.1})
+    N, L = face.node_tree.nodes, face.node_tree.links
+    tc, axes, uv, tex = (N.new("ShaderNode" + t) for t in ("TexCoord", "SeparateXYZ", "CombineXYZ", "TexImage"))
+    tex.image = bpy.data.images.new(name, w, h)
+    tex.image.pixels = px
+    tex.image.pack()
+    L.new(tc.outputs["Generated"], axes.inputs[0])
+    L.new(axes.outputs["Y"], uv.inputs["X"])
+    L.new(axes.outputs["Z"], uv.inputs["Y"])
+    L.new(uv.outputs[0], tex.inputs["Vector"])
+    L.new(tex.outputs["Color"], N["Principled BSDF"].inputs["Emission Color"])
+    return face
+
+
+def ultrawide(x, y, rz, on_stand=True, face=None):  # ASUS PG34WCDN, 81.3 x 37.3 cm, R1800; faces local -X
+    group(x, y, rz)
+    for w, z0, z1, dx, mat in ((0.8128, 0.865, 1.238, 0.0, graphite), (0.797, 0.887, 1.23, -0.001, face or screen)):
         bm, n, vs = bmesh.new(), 24, []
         for i in range(n + 1):                                     # arc on R 1.8 m: the ends come 4.6 cm toward you
             a = (i / n - 0.5) * w / 1.8
@@ -573,19 +745,45 @@ def ultrawide(x, y, rz, on_stand=True):  # ASUS PG34WCDN, 81.3 x 37.3 cm, R1800;
     ungroup()
 
 
-def monitor_arm(setback=0.0):
-    """Local X points out of the cabinet. Fold the two fixed-length links back on the shallower desk."""
+def upright_monitor(x, y, rz):  # 27-inch 16:9 panel turned to portrait, 36.3 x 61.1 cm; faces local +X
+    group(x, y, rz)
+    B(-0.012, 0, -0.1815, 0.1815, 0.8445, 1.4555, graphite, 0.003).name = "Upright display | 27 inch"
+    B(-0.0005, 0.0006, -0.1745, 0.1745, 0.8515, 1.4485, code_screen("Upright display | code", 298, ((0, 174),), 5))
+    B(-0.040, -0.010, -0.11, 0.11, 1.03, 1.27, graphite, 0.012)
+    ungroup()
+
+
+def macbook_and_mini(x, y):
+    """Closed 14-inch MacBook Pro (31.3 x 22.1 x 1.55 cm) and Mac mini (12.7 x 12.7 x 5 cm), side by side along Y; fronts face +X."""
+    shell = M("Anodised aluminium", (0.76, 0.77, 0.78), 0.42, {"Metallic": 0.55})
+    for dx in (-0.09, 0.09):
+        for dy in (-0.135, 0.135):
+            CYL(x + dx, y - 0.0885 + dy, 0.75, 0.7525, 0.008, dark, seg=20)
+    hx, hy, r = 0.1106, 0.1563, 0.012
+    rounded(x, y - 0.0885, ((0.752, hx - 0.007, hy - 0.007, 0.008), (0.755, hx, hy, r), (0.7608, hx, hy, r)), shell).name = "MacBook Pro | base"
+    rounded(x, y - 0.0885, ((0.7605, hx - 0.0012, hy - 0.0012, r), (0.7617, hx - 0.0012, hy - 0.0012, r)), dark)      # shadow gap under the lid
+    rounded(x, y - 0.0885, ((0.7615, hx, hy, r), (0.7645, hx, hy, r), (0.7655, hx - 0.001, hy - 0.001, r)), shell).name = "MacBook Pro | lid"
+    my = y + 0.1563 + 0.025
+    rounded(x, my, ((0.750, 0.048, 0.048, 0.022), (0.7545, 0.048, 0.048, 0.022)), dark)
+    rounded(x, my, ((0.7545, 0.058, 0.058, 0.026), (0.758, 0.0635, 0.0635, 0.030), (0.798, 0.0635, 0.0635, 0.030), (0.800, 0.0615, 0.0615, 0.028)), shell).name = "Mac mini"
+    for dy in (-0.022, -0.008):                                    # two front USB-C ports
+        B(x + 0.0630, x + 0.0638, my + dy - 0.0042, my + dy + 0.0042, 0.7760, 0.7786, dark, 0.0004)
+
+
+def monitor_arm(setback=0.0, head=None, yaw=0.0):
+    """Local X points out of the cabinet. Fold the two fixed-length links back on the shallower desk.
+    A head position swaps them for one straight link, with the VESA plate at its height and swivelled by yaw."""
     group(0, 0)
     PARENT.name = "Wall arm | fixed to backing through oak"
     backing = B(-0.090, -0.025, -0.01, 0.30, 0.95, 1.42, oak)
     backing.name = "Concealed wall backing | verify substrate"
-    backing.hide_render = L_RETURN and not VIEWS
+    backing.hide_render = (L_RETURN or WALL_DESK) and not VIEWS
     B(-0.027, 0.018, 0.085, 0.195, 1.00, 1.37, graphite, 0.003)
     B(0.016, 0.043, 0.08, 0.20, 0.99, 1.38, graphite, 0.007)
     B(0.042, 0.055, 0.121, 0.159, 1.012, 1.358, black, 0.003)
     B(0.050, 0.097, 0.099, 0.181, 1.027, 1.128, graphite, 0.008)
     elbow = (0.0511, 0.3569, 1.08) if setback else (0.178, 0.342, 1.08)
-    joints = [Vector(v) for v in ((0.09, 0.14, 1.08), elbow, (0.188-setback, 0.60, 1.15))]
+    joints = [Vector(v) for v in ((0.09, 0.14, 1.08), *((head,) if head else (elbow, (0.188-setback, 0.60, 1.15))))]
     for a, b in zip(joints, joints[1:]):
         v, mid = b-a, (a+b)/2
         link = B(mid.x-v.length/2, mid.x+v.length/2, mid.y-0.018, mid.y+0.018, mid.z-0.020, mid.z+0.020, graphite, 0.008)
@@ -593,11 +791,14 @@ def monitor_arm(setback=0.0):
     for p in joints:
         CYL(p.x, p.y, p.z-0.030, p.z+0.030, 0.027, black)
         CYL(p.x, p.y, p.z+0.030, p.z+0.033, 0.015, alu)
-    B(0.184-setback, 0.204-setback, 0.576, 0.624, 1.124, 1.176, graphite, 0.004)
-    B(0.202-setback, 0.213-setback, 0.538, 0.662, 1.088, 1.212, graphite, 0.003).name = "VESA plate | 100 x 100"
-    for y in (0.55, 0.65):
+    group(joints[-1].x, joints[-1].y, yaw)
+    PARENT.location.z = joints[-1].z - 1.15
+    B(-0.004, 0.016, -0.024, 0.024, 1.124, 1.176, graphite, 0.004)
+    B(0.014, 0.025, -0.062, 0.062, 1.088, 1.212, graphite, 0.003).name = "VESA plate | 100 x 100"
+    for y in (-0.05, 0.05):
         for z in (1.10, 1.20):
-            CYL(0.201-setback, y, z-0.0025, z+0.0025, 0.0045, black, seg=12).rotation_euler.y = math.pi/2
+            CYL(0.013, y, z-0.0025, z+0.0025, 0.0045, black, seg=12).rotation_euler.y = math.pi/2
+    ungroup()
     ungroup()
 
 
@@ -1311,7 +1512,7 @@ plant(1.45, 3.6, 0.6, 0.12, 0.35, pot_r=0.09, n=5)
 # ---------- bedroom ----------
 # Preserve the door-end hanging bay. Only the wardrobe-office study gives the blind end to the desk.
 desk_width, desk_depth = (1.00, 0.60) if COMPACT_DESK else (1.20, 0.80)
-side_fill = 0 if COMPACT_DESK or L_RETURN else 0.02
+side_fill = 0 if COMPACT_DESK or L_RETURN or WALL_DESK else 0.02
 niche_width = desk_width + 2*side_fill
 niche_end = 0.02+niche_width
 return_y = 4.02
@@ -1336,7 +1537,7 @@ if L_RETURN:
     Bc(0.560, 0.580, 4.602, end-0.002, 2.130, H-0.064, oak, 0.002)
     Bc(0.016, 0.58, end, end+0.018, 1.61, H, oak, 0.002)
 for x0, x1, y1 in sides:
-    Bc(x0, x1, 4.0, y1, 0, H, oak)                               # sides + dividers
+    wardrobe_end = Bc(x0, x1, 4.0, y1, 0, H, oak)                # sides + dividers; the last one faces the bedroom door
 Bc(0, 2.3, 4.0, 4.02, 0, H, oak)                                 # back
 Bc(0, 2.3, 4.02, 4.6, H - 0.06, H, oak)                         # top fascia
 wardrobe_plinth = B(clothes_start if WARDROBE_OFFICE else 0.02, 2.28, 4.02, 4.6, 0, 0.06, oak)
@@ -1423,6 +1624,8 @@ panel_oak = M("desk_oak_vertical", (0.48, 0.34, 0.21), 0.60, noise=((0.66, 0.51,
 nodes = panel_oak.node_tree.nodes
 panel_oak.node_tree.links.new(nodes.new("ShaderNodeNewGeometry").outputs["Position"], nodes["Mapping"].inputs["Vector"])
 niche_oak = panel_oak
+if WALL_DESK:
+    wardrobe_end.data.materials[0] = panel_oak                  # upright grain: the walkthrough passes 40 cm from this panel
 if WARDROBE_OFFICE and not L_RETURN:
     niche_oak = panel_oak.copy()
     niche_oak.name = "Niche | vertical oak on return wall"
@@ -1511,15 +1714,19 @@ desk = B(0.12, top_front, 0, desk_width, 0.725, 0.75, walnut, 0.003)
 desk.name = "Fitted walnut | 100 x 60" if COMPACT_DESK else "MITTZON | worktop"
 if L_RETURN:
     desk.name = "Fitted walnut | 120 x 80 return"
-cable_strip = B(0.02, 0.12, 0, desk_width, 0.725, 0.75, walnut if FITTED_OFFICE else white, 0.003)
+if WALL_DESK:
+    desk.name = "Wall-hung walnut | 120 x 80"
+cable_strip = B(0.02, 0.12, 0, desk_width, 0.725, 0.75, walnut if LEGLESS else white, 0.003)
 cable_strip.name = "Desk | rear cable strip"
 B(0.047, 0.097, desk_width/2-0.20, desk_width/2+0.05, 0.75, 0.752, dark)
 B(0.04, 0.10, desk_width-0.44, desk_width-0.20, 0.744, 0.751, felt)
-if FITTED_OFFICE:
+if LEGLESS:
     if side_fill:
         for lo, hi in ((-side_fill, 0), (desk_width, desk_width+side_fill)):
             B(0.02, 0.58, lo, hi, 0.725, 0.75, walnut, 0.001).name = "Scribed walnut return"
-    if L_RETURN:
+    if WALL_DESK:                                                # the window pier carries the right-hand end as well
+        B(0.045, 0.80, desk_width-0.018, desk_width, 0.690, 0.725, smoked, 0.002).name = "Desk | ledger on the west pier"
+    if L_RETURN or WALL_DESK:
         # No outer cheek below the desktop: all three concealed brackets root into the long wall.
         B(-0.085, 0, 0.025, desk_width-0.025, 0.49, 0.726, oak).name = "Return | bracket backing (verify wall)"
         for ly in (0.036, desk_width/2, desk_width-0.036):
@@ -1543,12 +1750,25 @@ else:
         B(0.08, 0.76, ly - 0.022, ly + 0.022, 0.69, 0.725, white, 0.004)
     B(0.16, 0.20, 0.07, 1.13, 0.665, 0.705, white)
     B(0.08, 0.28, 0.45, 0.85, 0.56, 0.665, felt, 0.01)
-mini_back = 0.105 if COMPACT_DESK else 0.13
-B(mini_back, mini_back+0.13, desk_width-0.16, desk_width-0.03, 0.75, 0.80, alu, 0.01)
-offset = -0.065 if COMPACT_DESK else (0.14 if WARDROBE_OFFICE else 0)
+offset = -0.065 if COMPACT_DESK else (0.14 if WARDROBE_OFFICE or WALL_DESK else 0)
+if WALL_DESK:                                                    # both computers sit under the main screen, behind the desk mat
+    macbook_and_mini(0.27, 0.60+offset)
+else:
+    mini_back = 0.105 if COMPACT_DESK else 0.13
+    B(mini_back, mini_back+0.13, desk_width-0.16, desk_width-0.03, 0.75, 0.80, alu, 0.01)
 if L_RETURN:
     offset = 0.04
-if WARDROBE_OFFICE:
+if WALL_DESK:                                                    # its right edge meets the ultrawide's left end; all of it stays over the desk
+    turn = math.radians(32)
+    head = Vector((0.325, 0.318)) + 0.1815*Vector((math.sin(turn), -math.cos(turn)))
+    upright_monitor(*head, turn)
+    for hx, hy, yaw, root in ((0.188, 0.60+offset, 0, 0.60+offset),
+                              (head.x-0.065*math.cos(turn), head.y-0.065*math.sin(turn), turn, 0.12)):
+        group(0, root-0.14)
+        PARENT.location.z = -0.12                                # wall plates stay hidden behind the panels, heads at 1.15 m
+        monitor_arm(head=(hx, hy-root+0.14, 1.27), yaw=yaw)
+        ungroup()
+if WARDROBE_OFFICE or WALL_DESK:
     group(0, offset)
 if COMPACT_DESK:
     group(-0.22, 0)                                              # move the inputs, not the wall arm, to the new working edge
@@ -1566,20 +1786,22 @@ if POV:
 B(0.56, 0.70, 0.82, 0.96, 0.753, 0.758, white, 0.002)          # trackpad
 if COMPACT_DESK:
     ungroup()
-if FITTED_OFFICE:
+if LEGLESS:
     setback = 0.05 if COMPACT_DESK else 0
-    monitor_arm(setback)
+    if not WALL_DESK:
+        monitor_arm(setback)
     group(-0.025-setback, 0)
     PARENT.location.z, PARENT.name = 0.10, "Display | arm-mounted panel and light bar"
-ultrawide(0.30, 0.60, math.pi, on_stand=not FITTED_OFFICE)
+ultrawide(0.30, 0.60, math.pi, on_stand=not LEGLESS,
+          face=code_screen("Main display | code", 172, ((0, 66), (66, 238), (238, 398)), 11, mirrored=True) if WALL_DESK else None)
 # light bar on the screen's top edge (curved-screen kind): asymmetric beam onto the desk, so no glare on the gloss
 B(0.30, 0.33, 0.35, 0.85, 1.245, 1.27, graphite, 0.008)
 B(0.27, 0.31, 0.57, 0.63, 1.20, 1.25, graphite, 0.005)         # clip + counterweight behind the panel
 if NIGHT and not OFF_DUTY:
     light((0.335, 0.60, 1.24), "SPOT", 10, 2700, 0.01, aim=(0.65, 0.60, 0.75), cone=70)
-if FITTED_OFFICE:
+if LEGLESS:
     ungroup()
-if WARDROBE_OFFICE:
+if WARDROBE_OFFICE or WALL_DESK:
     ungroup()
     if OFF_DUTY:
         screen.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0
@@ -1590,8 +1812,12 @@ if VIEWS and not OFFICE_STUDY:
 chair_x = (0.60 if OFF_DUTY else 1.00) if WARDROBE_OFFICE else 1.12
 if COMPACT_DESK:
     chair_x -= 0.20
-chair = mirra2(chair_x, 0.60+offset, math.pi)
-chair.name = "Mirra 2"
+if WALL_DESK:
+    # With no legs in the way the chair tucks right in; the walkthrough parks it, since passing the foot of the bed needs that gap.
+    chair = soji(*((0.60, 0.60+offset, math.pi) if WALK else (1.10, 0.60+offset, math.pi-0.45)))
+else:
+    chair = mirra2(chair_x, 0.60+offset, math.pi)
+    chair.name = "Mirra 2"
 ungroup()
 bpy.context.view_layer.update()
 assert sofa_art.location.z - sofa_art.dimensions.z/2 > 0.90 and sofa_y + sofa_art.dimensions.y/2 < 7.14  # headrests / radiator
@@ -1630,7 +1856,7 @@ else:
     assert min(p.y for p in chair_pts) > bed_end + 0.08
 # ponytail: sample both bays just below the ceiling (or cut plane); matching ribs alone don't prove full height.
 dg = bpy.context.evaluated_depsgraph_get()
-if FITTED_OFFICE:
+if LEGLESS:
     for ly in (0.07, desk_width-0.07):
         here = desk_anchor.matrix_world @ Vector((0.33, ly, 0.664))
         hit, p, *_ = scene.ray_cast(dg, here, Vector((0, 0, -1)))
@@ -1640,6 +1866,17 @@ if FITTED_OFFICE:
         bounds = [o.matrix_world @ Vector(v) for o in screen_group.children_recursive if o.type == "MESH" for v in o.bound_box]
         if L_RETURN:
             assert max(p.x for p in bounds) < 0.534 and return_y < min(p.y for p in bounds) < max(p.y for p in bounds) < return_y+desk_width
+        elif WALL_DESK:
+            def span(*names):
+                pts = [o.matrix_world @ Vector(v) for n in names for o in (bpy.data.objects[n],) for v in o.bound_box]
+                return [(min(p[i] for p in pts), max(p[i] for p in pts)) for i in range(3)]
+            top, upright = span(desk.name, cable_strip.name), span("Upright display | 27 inch")
+            computers = span("MacBook Pro | base", "MacBook Pro | lid", "Mac mini")
+            assert abs(top[0][1]-top[0][0]-0.80) < 1e-4 and abs(top[1][1]-top[1][0]-1.20) < 1e-4, "Desk stays 120 x 80"
+            assert upright[2][1]-upright[2][0] > 0.60 and upright[2][0] > top[2][1]+0.08 and top[1][0] < upright[1][0] < upright[1][1] < min(p.y for p in bounds)+0.02
+            assert max(p.y for p in bounds) < top[1][1] and computers[2][0] >= 0.75 and computers[2][1] < min(p.z for p in bounds)-0.10
+            assert min(p.y for p in bounds) < computers[1][0] and computers[1][1] < max(p.y for p in bounds), "Both computers under the main screen"
+            assert max((o.matrix_world @ Vector(v)).z for o in chair.children if "arm pad" in o.name for v in o.bound_box) < 0.690, "Arms tuck under the desk"
         else:
             assert max(p.y for p in bounds) < 4.534 and min(p.x for p in bounds) > 0.02 and max(p.x for p in bounds) < niche_end
         assert max(p.z for p in bounds) < 1.61
@@ -1778,6 +2015,33 @@ KEYS = [  # walkthrough stops (time s, eye, look-at)
     (34.3, (4.95, 6.35, 1.62), (5.45, 9.60, 1.15)),  # terrace, whole slider in frame
     (35.9, (4.95, 6.35, 1.62), (5.45, 9.60, 1.15)),  # hold
 ]
+if PENINSULA and WALK:  # hall, kitchen, peninsula, living room to the terrace door, back past the TV wall, bedroom, new desk
+    KEYS = [(t, (x, y, eye_height), look) for t, (x, y), look in (
+        (0.0, (3.70, 0.42), (4.05, 4.20, 1.30)),
+        (2.6, (3.78, 2.05), (5.30, 4.60, 1.20)),
+        (4.4, (4.60, 2.62), (6.60, 1.20, 1.15)),      # kitchen
+        (5.9, (4.90, 2.78), (6.60, 1.45, 1.10)),
+        (7.9, (4.68, 3.95), (6.70, 4.00, 1.05)),      # along the peninsula
+        (9.8, (4.58, 5.15), (6.90, 6.35, 1.10)),      # sofa and print
+        (11.9, (4.82, 6.45), (5.45, 9.50, 0.75)),     # terrace
+        (12.9, (4.92, 6.60), (5.40, 9.60, 0.75)),
+        (15.1, (4.98, 6.55), (3.50, 6.55, 1.25)),     # turn left past the TV wall
+        (17.3, (4.80, 6.00), (5.40, 2.95, 1.05)),     # peninsula and kitchen from the living side
+        (18.9, (4.52, 4.85), (5.20, 2.00, 1.10)),
+        (20.7, (4.14, 3.72), (2.70, 3.35, 1.30)),
+        (22.3, (3.36, 3.40), (2.75, 5.30, 1.20)),
+        (23.5, (2.80, 3.75), (2.20, 6.50, 1.10)),     # bedroom door
+        (25.0, (2.66, 4.70), (1.00, 7.00, 1.00)),
+        (26.6, (1.90, 4.87), (1.75, 7.20, 1.00)),     # dressing aisle
+        (27.7, (1.30, 4.88), (2.60, 6.60, 0.95)),
+        (28.9, (0.95, 5.14), (3.27, 6.10, 1.05)),     # headwall across the bed
+        (30.7, (0.99, 6.02), (0.42, 7.20, 1.05)),     # desk
+        (31.7, (1.0275, 6.52), (0.34, 7.25, 1.12)),   # the pinch: 41.5 cm between desk edge and platform
+        (32.4, (1.04, 6.84), (0.32, 7.28, 1.12)),
+        (33.1, (1.18, 7.03), (0.32, 7.28, 1.10)),
+        (35.0, (2.05, 7.22), (0.30, 7.20, 1.00)),     # both screens from behind the chair
+        (36.5, (2.05, 7.22), (0.30, 7.20, 1.00)),
+    )]
 
 
 def walk(t):
@@ -1791,8 +2055,8 @@ def walk(t):
     i = max(j for j in range(len(ks) - 1) if ks[j][0] <= t)
     h, s = ks[i + 1][0] - ks[i][0], (t - ks[i][0]) / (ks[i + 1][0] - ks[i][0])
 
-    def m(j):  # finite-difference tangent, zero at the ends = ease in/out
-        if j in (0, len(ks) - 1):
+    def m(j):  # finite-difference tangent, zero at the ends = ease in/out; a repeated last stop is a true hold
+        if j in (0, len(ks) - 1) or ks[j][1] == ks[j + 1][1]:
             return (0,) * 5
         return [(a - b) / (ks[j + 1][0] - ks[j - 1][0]) for a, b in zip(ks[j + 1][1], ks[j - 1][1])]
     w = (2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s, 3 * s**2 - 2 * s**3, s**3 - s**2)
@@ -1903,15 +2167,24 @@ if VIEWS:
                 ("03_from_kitchen", (5.95, 1.50), (5.95, 4.40, 1.12)),
                 ("04_corridor", (4.45, 5.20), (6.55, 2.95, 1.18)),
             )
+            if WALL_DESK:
+                poses += (("05_office", (2.99, 7.43), (0.62, 6.79, 0.71)),  # same spot as 12_office in the standing tour
+                          ("06_office_side", (0.90, 4.87), (0.55, 7.20, 0.78)))
+
+        def standing(label, x, y, reach):
+            """Eye level above the floor here. Everything up to the crown has to be clear over the whole footprint, not just at the eye."""
+            for dx, dy in [(reach*math.cos(i*math.tau/8), reach*math.sin(i*math.tau/8)) for i in range(8)] + [(0, 0)]:
+                ok, p, normal, *_ = scene.ray_cast(dg, Vector((x+dx, y+dy, eye_height+0.12)), Vector((0, 0, -1)), distance=eye_height+0.18)
+                assert ok and -0.025 <= p.z <= 0.035 and normal.z > 0.98, (label, dx, dy, p)
+            return p.z + eye_height
+
+        if WALK:
+            poses = ()
+            for i in range(round(KEYS[-1][0]*6) + 1):                # six body checks a second; 40 cm wide, the desk/bed gap allows no more
+                standing(f"walkthrough at {i/6:.1f} s", *walk(i/6)[0][:2], 0.20)
         for name, (x, y), aim in poses:
             # ponytail: sample a 44 cm standing footprint, not just an eye hovering above a table or bed.
-            z = None
-            for dx, dy in [(0, 0)] + [(0.22*math.cos(i*math.tau/8), 0.22*math.sin(i*math.tau/8)) for i in range(8)]:
-                ok, p, normal, *_ = scene.ray_cast(dg, Vector((x+dx, y+dy, eye_height+0.12)), Vector((0, 0, -1)), distance=eye_height+0.18)
-                assert ok and -0.025 <= p.z <= 0.035 and normal.z > 0.98, (name, dx, dy, p)
-                if dx == dy == 0:
-                    z = p.z + eye_height
-            shots[name] = ((x, y, z), aim)
+            shots[name] = ((x, y, standing(name, x, y, 0.22)), aim)
         # Binding the stops to timeline markers also makes the saved .blend a browsable set of still cameras.
         pov_frames = {name: i for i, name in enumerate(shots, 1)}
         scene.frame_end = len(shots)
@@ -1924,12 +2197,24 @@ if VIEWS:
             view.location = eye
             view.rotation_euler = (Vector(target)-Vector(eye)).to_track_quat("-Z", "Y").to_euler()
             scene.timeline_markers.new(name, frame=idx).camera = view
-    elif WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
+    if WALK:  # frames go to walk/; existing ones are skipped so a killed run resumes (delete walk/ after path edits)
         r.resolution_x, r.resolution_y = (640, 360) if PREVIEW else (1920, 1080)
-        scene.cycles.samples = 16 if PREVIEW else 64
+        r.image_settings.file_format, cam.data.lens = "PNG", 20
+        scene.cycles.samples, scene.cycles.denoising_use_gpu = 16 if PREVIEW else 24, True  # 24 denoised samples match 256 at video size
         r.use_persistent_data = True  # only the camera moves between frames
-        step = FPS if PREVIEW else 1
-        shots = {f"walk/{f:04d}": walk(f / FPS) for f in range(0, round(KEYS[-1][0] * FPS) + 1, step)}
+        r.fps, r.use_motion_blur, r.motion_blur_shutter = FPS, True, 0.5  # 180-degree shutter: pans blur instead of strobing
+        step, last, turn = FPS if PREVIEW else 1, round(KEYS[-1][0] * FPS), Euler()
+        for f in range(last + 1):
+            eye, look = walk(f / FPS)
+            turn = (Vector(look) - Vector(eye)).to_track_quat("-Z", "Y").to_euler("XYZ", turn)  # stay continuous for the blur
+            cam.location, cam.rotation_euler = eye, turn
+            cam.keyframe_insert("location", frame=f)
+            cam.keyframe_insert("rotation_euler", frame=f)
+        if PENINSULA and not NIGHT:                              # eyes adapt on the way into the dimmer bedroom
+            for t, ev in ((22.3, 0.85), (25.5, 1.30)):
+                scene.view_settings.exposure = ev
+                scene.keyframe_insert("view_settings.exposure", frame=round(t * FPS))
+        shots = {f"walk/{f:04d}": f for f in range(0, last + 1, step)}
 if "only" in OPT:  # e.g. --only=bedroom renders render_bedroom + render_bedroom_office
     shots = {k: v for k, v in shots.items() if any(s in k for s in OPT["only"].split(","))}
 for name, pose in shots.items():
@@ -1939,7 +2224,9 @@ for name, pose in shots.items():
     elif name == "render_kitchen_topdown":
         cam.location.x, cam.location.y, cam.data.ortho_scale = 5.55, 3.25, 6.20
         r.resolution_x, r.resolution_y = (800, 900) if PREVIEW else (1600, 1800)
-    if POV:
+    if WALK:
+        scene.frame_set(pose)
+    elif POV:
         scene.frame_set(pov_frames[name])
         if WARDROBE_OFFICE or PENINSULA:                        # same horizontal field; include upper joinery and stool feet
             width, height = {"01_wardrobe_office": (1, 1), "02_bed_and_office": (5, 4),
@@ -1950,17 +2237,16 @@ for name, pose in shots.items():
     elif pose:
         cam.location = pose[0]
         cam.rotation_euler = (Vector(pose[1]) - Vector(pose[0])).to_track_quat("-Z", "Y").to_euler()
-        if not WALK:
-            long_edge = 1200 if PREVIEW else 2400
-            portrait = name == "render_dining"
-            r.resolution_x, r.resolution_y = (long_edge*3//4, long_edge) if portrait else (long_edge, long_edge*2//3)
-            if name == "render_bedroom_joinery":
-                r.resolution_y = long_edge
-            cam.data.lens = {"render_dining": 38, "render_bedroom_joinery": 22}.get(name, 18)
-            if not NIGHT:
-                scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
-                scene.view_settings.white_balance_temperature = 4650
-    r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV else ".png"))
+        long_edge = 1200 if PREVIEW else 2400
+        portrait = name == "render_dining"
+        r.resolution_x, r.resolution_y = (long_edge*3//4, long_edge) if portrait else (long_edge, long_edge*2//3)
+        if name == "render_bedroom_joinery":
+            r.resolution_y = long_edge
+        cam.data.lens = {"render_dining": 38, "render_bedroom_joinery": 22}.get(name, 18)
+        if not NIGHT:
+            scene.view_settings.use_white_balance = name in ("render_kitchen", "render_dining")
+            scene.view_settings.white_balance_temperature = 4650
+    r.filepath = os.path.join(REN, ("preview_" if PREVIEW else "") + name + SUF + (".jpg" if POV and not WALK else ".png"))
     if name in ("render_bedroom_joinery", "11_bedroom", "01_living_office", "01_wardrobe_office", "01_window_wardrobe", "01_l_return", "01_peninsula") and not PREVIEW and not SUF:
         r.filepath = "//" + os.path.relpath(r.filepath, OUT)
         bpy.context.preferences.filepaths.save_version = 0

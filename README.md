@@ -1,4 +1,30 @@
-# After rain — counter-height kitchen peninsula (4-seat and 6-seat variants)
+# After rain — kitchen peninsula and wall-hung desk
+
+**[Walkthrough video](renders/peninsula-4/walkthrough.mp4)** (36 s) · [Gallery](renders/peninsula-4/gallery.html) · [Whole-apartment plan](renders/peninsula-4/render_topdown.png)
+
+## Wall-hung desk, two screens and a walkthrough
+
+![Wall-hung walnut desk with a central ultrawide, an upright screen on the left and a white and navy Soji chair](renders/peninsula-4/05_office.jpg)
+
+[From the wardrobe side](renders/peninsula-4/06_office_side.jpg) · [Evening](renders/peninsula-4/05_office_night.jpg) · [The previous desk from the same spot](renders/standing-pov/12_office.jpg).
+
+- **Desk:** still 120 × 80 cm at 75 cm high, in the same place, without legs. Three steel brackets carry it from the long wall and a ledger supports the window end. This is a joinery concept; have the wall backing and cantilever checked before fabrication.
+- **Screens:** the 34″ ultrawide stays in the centre. A 27″ screen stands upright on its left, turned 32° toward the chair. Each hangs from its own wall arm, with both centres 115 cm above the floor.
+- **Computers:** a closed 14″ MacBook Pro and a Mac mini sit under the main screen, behind the desk mat.
+- **Chair:** modelled on the [Haworth Soji sold by EMU](https://www.emu.rs/proizvod/radna-stolica-soji/), with navy mesh, a white frame, a dotted seat and an aluminium base. The model is 70 × 69 × 105 cm with the seat at 49 cm, within the listed ranges.
+- **Tight spot:** the desk edge is 41.5 cm from the corner of the bed platform, as before. The chair has to be tucked in to walk past.
+
+The walkthrough is filmed from 1.75 m, the approximate eye height of a 187 cm person. It goes from the front door past the kitchen, peninsula and sofa to the terrace door, then into the bedroom and ends at the desk. Six times per second of the route, the script checks that a 40 cm wide, 187 cm tall person fits, and stops if anything is in the way.
+
+```sh
+B=/Applications/Blender.app/Contents/MacOS/Blender
+"$B" -b --factory-startup --python-exit-code 1 -P apartment.py -- --peninsula=4 --walk            # add --preview for one small frame per second
+"$B" -b --factory-startup --python-exit-code 1 -P apartment.py -- --peninsula=4 --pov --only=05_,06_
+```
+
+Frames are kept in `renders/peninsula-4/walk/`, so an interrupted run resumes. Delete that folder after changing the model or the route.
+
+## Counter-height kitchen peninsula (4-seat and 6-seat variants)
 
 ![Four-seat and six-seat kitchen peninsula views and plans at the same scale](renders/peninsula-4/overview.jpg)
 
